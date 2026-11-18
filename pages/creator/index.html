@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ee">
+  <meta name="color-scheme" content="light">
+  <title>1% 造物主 · 文字冒险</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="../../assets/cloud-config.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="local-api.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="site-header">
+    <a class="wordmark" href="#" aria-label="1% 造物主首页">1% <span>造物主</span></a>
+    <div class="header-actions">
+      <span id="mode-label" class="mode-label" role="status">正在连接</span>
+      <button type="button" class="text-button" data-open="rules-dialog">游戏规则</button>
+      <button type="button" class="text-button" data-open="config-dialog">AI 设置</button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div id="boot-panel" class="boot-panel" role="status" aria-live="polite">
+      <span class="loading-dot" aria-hidden="true"></span>正在翻开你的世界……
+    </div>
+    <section id="connection-panel" class="connection-panel" hidden aria-labelledby="connection-title">
+      <p class="eyebrow">连接暂未建立</p>
+      <h1 id="connection-title">世界还没有回应。</h1>
+      <p id="connection-message">无法读取存档，请检查本地服务是否运行。</p>
+      <button id="retry-connect" class="primary" type="button">重新连接</button>
+      <button class="text-button" type="button" data-open="config-dialog">查看 AI 设置</button>
+    </section>
+
+    <section id="setup-view" class="setup-layout" hidden aria-labelledby="setup-title">
+      <div class="manifesto">
+        <p class="eyebrow">一场关于选择与代价的文字实验</p>
+        <div class="giant-percent" aria-hidden="true">1<span>%</span></div>
+        <h1 id="setup-title">你只有百分之一，<br>世界却有无限可能。</h1>
+        <p class="manifesto-copy">先写下世界的法则，再成为其中的一个人。<br>你可以顺流而行，也可以花费点数，<br>在现实的纸页上，轻轻改上一笔。</p>
+        <div class="margin-note"><span>写给造物主</span><p>你有改写的权力。<br>但每一次改写，都有代价。</p></div>
+        <button type="button" class="text-button arrow-link" data-open="rules-dialog">在落笔之前，读一读规则 <span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="setup-form-wrap">
+        <div class="section-heading"><div><p class="eyebrow">序章 / 世界草案</p><h2>从一个念头开始</h2></div><button type="button" id="fill-example" class="text-button">填入示例</button></div>
+        <p class="section-description">写下你想进入的故事。不必完美，世界会从这里生长。</p>
+        <form id="setup-form">
+          <div class="field"><label for="world-name">世界名称 <span class="optional">选填</span></label><input id="world-name" name="name" maxlength="120" placeholder="给这个世界起个名字"></div>
+          <div class="field"><label for="world">基本世界观 <span class="required">必填</span></label><textarea id="world" name="world" rows="3" required maxlength="12000" placeholder="这里是什么样的世界？有哪些不可动摇的法则？"></textarea></div>
+          <div class="field"><label for="power">战力体系 <span class="required">必填</span></label><textarea id="power" name="power" rows="2" required maxlength="6000" placeholder="力量从何而来，又受到什么限制？"></textarea></div>
+          <div class="field-pair">
+            <div class="field"><label for="character">你的角色 <span class="required">必填</span></label><textarea id="character" name="character" rows="3" required maxlength="6000" placeholder="身份、能力，以及一个弱点。"></textarea></div>
+            <div class="field"><label for="goal">故事目标 <span class="required">必填</span></label><textarea id="goal" name="goal" rows="3" required maxlength="6000" placeholder="你想在这个世界里完成什么？"></textarea></div>
+          </div>
+          <div class="field"><label for="boundaries">内容边界 <span class="optional">选填</span></label><textarea id="boundaries" name="boundaries" rows="2" maxlength="6000" placeholder="不希望出现的内容、叙事风格或其他约定。"></textarea></div>
+          <fieldset class="difficulty-field"><legend>选择难度</legend><div class="difficulty-options">
+            <label><input type="radio" name="difficulty" value="medium" checked><span><strong>中等</strong><small>谨慎探索</small></span></label>
+            <label><input type="radio" name="difficulty" value="hard"><span><strong>困难</strong><small>步步为营</small></span></label>
+            <label><input type="radio" name="difficulty" value="nightmare"><span><strong>噩梦</strong><small>如履薄冰</small></span></label>
+          </div></fieldset>
+          <button id="start-button" class="primary start-button" type="submit">落笔，进入世界 <span aria-hidden="true">→</span></button>
+          <p class="form-footnote">开局会生成故事，请耐心等待。点数与结果均由服务器裁定。</p>
+          <button id="resume-game" class="text-button" type="button" hidden>返回当前存档 →</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="game-view" class="game-view" hidden aria-label="冒险主界面">
+      <div class="game-heading"><div><p class="eyebrow">你的世界 / 正在书写</p><h1 id="game-title">未命名的世界</h1></div><span id="game-status" class="status-label">进行中</span></div>
+      <dl class="stats" aria-label="当前世界状态">
+        <div><dt>时间</dt><dd>第 <span id="stat-day">—</span> 天</dd></div>
+        <div><dt>造物点数</dt><dd><span id="stat-points">—</span><span class="stat-unit"> 百分点</span></dd></div>
+        <div><dt>世界敌意</dt><dd id="stat-hostility">—</dd></div>
+        <div><dt>难度</dt><dd id="stat-difficulty">—</dd></div>
+      </dl>
+      <div class="adventure-layout">
+        <aside class="sidebar" aria-label="世界与存档">
+          <p class="eyebrow">页边笔记</p>
+          <button type="button" data-open="world-dialog">查看世界观 <span aria-hidden="true">↗</span></button>
+          <button type="button" id="export-world">导出世界观 <span aria-hidden="true">↓</span></button>
+          <button type="button" id="export-save">导出存档 <span aria-hidden="true">↓</span></button>
+          <button type="button" class="import-trigger">导入存档 <span aria-hidden="true">↑</span></button>
+          <div class="sidebar-divider"></div>
+          <button type="button" id="restart-button">重新开局 <span aria-hidden="true">↺</span></button>
+          <p class="sidebar-note">每一天，积攒一点可能。<br>每一步，留下你的选择。</p>
+          <p id="turn-label" class="turn-label">回合 —</p>
+        </aside>
+        <div class="story-column">
+          <div class="story-heading"><h2>故事正文</h2><button type="button" id="jump-latest" class="text-button">跳至最新 ↓</button></div>
+          <div id="story" class="story" role="log" aria-label="冒险记录" aria-live="off" tabindex="0"></div>
+          <p id="stream-status" class="stream-status" role="status" aria-live="polite" hidden></p>
+          <section id="pending-panel" class="pending-panel" hidden aria-labelledby="pending-title" aria-live="polite">
+            <p class="eyebrow">改写之前 / 请你裁定</p><h3 id="pending-title">等待你的确认</h3>
+            <p id="pending-action" class="pending-action"></p><p id="pending-reason" class="pending-reason"></p>
+            <p id="pending-quote" class="pending-quote"></p>
+            <div class="button-row"><button type="button" id="confirm-action" class="primary">确认改写</button><button type="button" id="cancel-action" class="secondary">取消改写</button></div>
+          </section>
+          <section id="ending-panel" class="ending-panel" hidden aria-live="polite"><h3 id="ending-title"></h3><p id="ending-copy"></p><button class="text-button" type="button" id="ending-restart">重新写一个世界 →</button></section>
+          <form id="action-form" class="composer" aria-label="书写下一步">
+            <fieldset id="action-kinds"><legend class="sr-only">行动类型</legend><div class="action-tabs">
+              <label><input type="radio" name="kind" value="normal" checked><span>普通行动</span></label>
+              <label><input type="radio" name="kind" value="rewrite"><span>改写现实</span></label>
+              <label><input type="radio" name="kind" value="wait"><span>等待一天</span></label>
+            </div></fieldset>
+            <label for="action-text" id="action-label">接下来，你想做什么？</label>
+            <textarea id="action-text" name="text" rows="4" maxlength="12000" placeholder="用自己的话描述行动、对话或想要改写的细节。" aria-describedby="action-hint composer-lock"></textarea>
+            <div class="prompt-row" aria-label="示例提示，只填入不提交"><span>试着写</span><button type="button" class="prompt" data-prompt="观察四周，寻找被忽略的线索。">观察四周</button><button type="button" class="prompt" data-prompt="向眼前的人询问这里发生了什么。">与人交谈</button><button type="button" class="prompt" data-prompt="我想让眼前的一个小细节发生改变：">改写细节</button></div>
+            <div class="composer-footer"><p id="action-hint">提示只会填入草稿；由你决定是否提交。</p><button id="send-button" class="primary" type="submit">写下行动 <span aria-hidden="true">→</span></button></div>
+            <p id="composer-lock" class="composer-lock" role="status" hidden></p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"><span>1% 造物主</span><span>世界的下一行，由你书写。</span><button type="button" class="text-button import-trigger">导入已有存档</button></footer>
+  <input id="import-file" class="sr-only" type="file" accept=".json,application/json" tabindex="-1" aria-label="选择 JSON 存档">
+
+  <dialog id="config-dialog" class="modal" aria-labelledby="config-title">
+    <div class="dialog-heading"><div><p class="eyebrow">创作工具</p><h2 id="config-title">AI 设置</h2></div><button class="icon-button" type="button" data-close aria-label="关闭 AI 设置">×</button></div>
+    <p id="config-status" class="dialog-description" role="status">正在读取配置……</p>
+    <form id="config-form">
+      <div class="field"><label for="base-url">API Base URL</label><input id="base-url" name="baseUrl" type="url" placeholder="本站已内置中转，保持默认即可" required autocomplete="url"></div>
+      <div class="field"><label for="model">模型名称</label><input id="model" name="model" placeholder="如 gemini-2.5-flash-lite；留空 = 内置剧情模式" maxlength="200" autocomplete="off"></div>
+      <div class="field"><label for="api-key">API Key</label><input id="api-key" name="apiKey" type="password" placeholder="留空使用本站已配置的密钥" autocomplete="new-password" aria-describedby="key-note"></div>
+      <p id="key-note" class="privacy-note">填了模型名＝开启 AI 叙事补充（每次行动多消耗 1 次模型额度）；留空保存＝关闭，回到内置剧情。密钥与设置仅保存在本机浏览器，不在界面回显。</p>
+      <div class="button-row"><button id="save-config" type="submit" class="primary">保存设置</button><button id="reload-config" type="button" class="secondary">重新读取</button></div>
+    </form>
+  </dialog>
+  <dialog id="rules-dialog" class="drawer" aria-labelledby="rules-title">
+    <div class="dialog-heading"><div><p class="eyebrow">造物主手册 / 01</p><h2 id="rules-title">有限的权力，无限的选择。</h2></div><button class="icon-button" type="button" data-close aria-label="关闭游戏规则">×</button></div>
+    <div class="rules-body">
+      <section><span class="rule-number">01</span><h3>你先是角色，然后才是造物主。</h3><p>写下世界观、战力体系、角色与目标。普通行动是在现有法则中探索、交谈和尝试；改写现实，则是向世界提出一次规则之外的改变。</p></section>
+      <section><span class="rule-number">02</span><h3>一天，只多百分之一。</h3><p>初始改变世界点数为10%，世界敌意为1%。每四次有效行动进入下一天，每天增加1个百分点。等待一天相当于推进四次行动；报价、取消和点数不足不推进时间。</p></section>
+      <section><span class="rule-number">03</span><h3>先看到代价，再做出决定。</h3><p>需要点数的行动会先给出精确报价。你可以确认，也可以取消；报价等待期间不能发起新行动。普通行动的结果也由世界裁定，不能保证每次成功。</p></section>
+      <section><span class="rule-number">04</span><h3>选择你愿意承担的难度。</h3><p><strong>中等</strong>适合熟悉规则、探索故事；<strong>困难</strong>需要更谨慎地权衡资源与行动；<strong>噩梦</strong>着重资源压力与世界敌意，改写的后果更需要留意。具体初始值、报价与结算以服务器为准。</p></section>
+      <section><span class="rule-number">05</span><h3>噩梦中的世界，也在注视你。</h3><p>中等／困难／噩梦的每日敌意增幅为0.4／0.9／1.6，期限为30／20／12天，所需不同因果支点为1／2／3处。噩梦仅凭普通行动无法通关：必须调查三次，精细修改三处支点，再主动执行终局方案。敌意达到100%或超过期限会失败。</p></section>
+      <section><span class="rule-number">06</span><h3>为你的世界，留一份副本。</h3><p>页面会尝试恢复服务器上的当前存档。你也可以导出世界观、导出存档，或导入此前的 JSON 存档。重新开局前建议先导出；导入会替换当前进度。</p></section>
+    </div>
+  </dialog>
+  <dialog id="world-dialog" class="drawer" aria-labelledby="world-title"><div class="dialog-heading"><div><p class="eyebrow">世界档案</p><h2 id="world-title">世界观</h2></div><button class="icon-button" type="button" data-close aria-label="关闭世界观">×</button></div><div id="world-content" class="world-content"></div></dialog>
+  <dialog id="confirm-dialog" class="modal small-modal" aria-labelledby="confirm-title"><div class="dialog-heading"><h2 id="confirm-title">确认操作</h2><button class="icon-button" type="button" data-close aria-label="取消操作">×</button></div><p id="confirm-message" class="dialog-description"></p><div class="button-row"><button id="confirm-yes" class="primary" type="button">继续</button><button class="secondary" type="button" data-close>取消</button></div></dialog>
+  <div id="toast-region" class="toast-region" aria-label="通知" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>

@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<script>
+  try {
+    var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
+    document.documentElement.dataset.theme = u.theme || "dark";
+    if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
+  } catch (e) {}
+</script>
+<style>
+  /* 首屏 */
+  .hero { padding: 68px 0 10px; }
+  .hero .kicker {
+    color: var(--accent); letter-spacing: 6px; font-size: 13px;
+    font-family: "SimHei", sans-serif; margin-bottom: 16px;
+  }
+  .hero h1 {
+    font-family: "SimHei", "Noto Serif SC", sans-serif;
+    font-size: clamp(34px, 6vw, 56px);
+    letter-spacing: 6px; line-height: 1.35; margin-bottom: 18px;
+  }
+  .hero h1 span { display: block; }
+  .hero .typing { font-size: 17px; color: var(--muted); min-height: 34px; }
+  .hero .typing .cursor {
+    display: inline-block; width: 2px; height: 1.05em;
+    background: var(--accent); vertical-align: -.15em; margin-left: 4px;
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  .hero .actions { margin-top: 30px; display: flex; gap: 12px; flex-wrap: wrap; }
+
+  /* 每日一句与考试倒计时 */
+  .daily-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
+  .daily-card { min-width: 0; background: var(--glass); }
+  .daily-card h2 { font-family: "SimHei", sans-serif; font-size: 17px; letter-spacing: 2px; margin-bottom: 10px; }
+  .daily-meta { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  #daily-quote { color: var(--ink-soft); line-height: 1.9; }
+  #exam-status { color: var(--accent); font-size: 18px; overflow-wrap: anywhere; }
+  .exam-form label { display: block; color: var(--muted); font-size: 13px; margin: 10px 0 4px; }
+  .exam-form input { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; color-scheme: dark; }
+  [data-theme="light"] .exam-form input { color-scheme: light; }
+  .exam-form input:focus { outline: 1px solid var(--accent); }
+  .exam-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .exam-buttons button { padding: 7px 14px; font-size: 13px; }
+  #exam-feedback { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  #exam-feedback.error { color: var(--err); }
+  .note-body .katex { white-space: normal; word-break: normal; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+  @media (max-width: 600px) { .daily-grid { grid-template-columns: 1fr; } }
+
+  /* 关于 */
+  .about-body p { margin-bottom: 14px; color: var(--ink-soft); }
+  .about-body p:last-child { margin-bottom: 0; }
+  .facts {
+    display: flex; margin-top: 22px; border-top: 1px dashed var(--line); padding-top: 18px;
+  }
+  .fact { flex: 1; text-align: center; }
+  .fact + .fact { border-left: 1px solid var(--line); }
+  .fact .n { font-family: "SimHei", sans-serif; font-size: 22px; color: var(--accent); }
+  .fact .t { color: var(--muted); font-size: 13px; letter-spacing: 1px; }
+
+  /* 笔记 */
+  .notes { display: flex; flex-direction: column; }
+  .note-item {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 20px;
+    padding: 15px 8px; border-bottom: 1px dashed var(--line);
+    cursor: pointer; transition: background .2s; border-radius: 6px;
+  }
+  .note-item:hover { background: var(--accent-soft); }
+  .note-item .title { color: var(--ink); font-size: 16.5px; }
+  .note-item .title::before { content: "※ "; color: var(--accent); }
+  .note-item .date { color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+  .note-body {
+    display: none; padding: 4px 8px 20px; margin-top: -4px;
+    color: var(--ink-soft); font-size: 15.5px; line-height: 1.95;
+    white-space: pre-wrap; word-break: break-word;
+    border-bottom: 1px dashed var(--line);
+  }
+  .note-body.open { display: block; }
+  .notes-empty { color: var(--muted); font-size: 15px; line-height: 2; padding: 6px 8px 20px; }
+  .notes-empty a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent); }
+
+  /* 联系 */
+  .contact { list-style: none; }
+  .contact li { margin-bottom: 8px; }
+  .contact a {
+    display: inline-flex; align-items: center; gap: 10px;
+    color: var(--ink); text-decoration: none; padding: 6px 0; transition: color .2s;
+  }
+  .contact a:hover { color: var(--accent); }
+
+  /* 弹窗通用 */
+  .modal {
+    display: none; position: fixed; inset: 0; z-index: 210;
+    background: rgba(0, 0, 0, .45); align-items: center; justify-content: center;
+  }
+  .modal.show { display: flex; }
+  .modal .box {
+    width: min(560px, 93vw); max-height: 88vh; overflow-y: auto;
+    background: var(--glass-strong);
+    backdrop-filter: blur(26px) saturate(1.3);
+    -webkit-backdrop-filter: blur(26px) saturate(1.3);
+    border: 1px solid var(--line); border-radius: 16px;
+    padding: 26px 28px; position: relative; box-shadow: var(--shadow);
+    scrollbar-width: none;
+  }
+  .modal .box::-webkit-scrollbar { display: none; }
+  .modal h3 { font-family: "SimHei", sans-serif; font-size: 17px; letter-spacing: 2px; margin-bottom: 6px; }
+  .modal .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; line-height: 1.7; }
+  .modal label { display: block; font-size: 13.5px; color: var(--muted); margin: 12px 0 5px; }
+  .modal input, .modal textarea {
+    width: 100%; padding: 8px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink);
+    font: inherit; font-size: 14px; outline: none;
+  }
+  .modal input:focus, .modal textarea:focus { border-color: var(--accent); }
+  .modal textarea { min-height: 90px; resize: vertical; line-height: 1.7; }
+  .modal .row-btns { display: flex; gap: 10px; margin-top: 20px; }
+  .modal .row-btns button { flex: 1; padding: 10px 0; border-radius: 9px; cursor: pointer; font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 1px; }
+  .btn-primary { background: var(--accent); border: none; color: var(--accent-ink); }
+  .btn-line { background: none; border: 1px solid var(--line); color: var(--muted); }
+  .btn-line:hover { border-color: var(--accent); color: var(--accent); }
+  .modal .close-x {
+    position: absolute; top: 12px; right: 16px; font-size: 21px; line-height: 1;
+    background: none; border: none; color: var(--muted); cursor: pointer;
+  }
+  .errline { color: var(--err); font-size: 13.5px; margin-top: 10px; min-height: 18px; }
+
+  /* 登录/注册分页 */
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    flex: 1; padding: 8px 0; border-radius: 8px; border: 1px solid var(--line);
+    background: none; color: var(--muted); cursor: pointer;
+    font-family: "SimHei", sans-serif; font-size: 13.5px; letter-spacing: 2px;
+  }
+  .tab.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  /* 留言板 */
+  .gb-item { padding: 14px 0; border-bottom: 1px dashed var(--line); }
+  .gb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  .gb-name { color: var(--accent); font-size: 14.5px; }
+  .gb-time { color: var(--muted); font-size: 12.5px; }
+  .gb-text { color: var(--ink-soft); font-size: 15px; line-height: 1.85; white-space: pre-wrap; word-break: break-word; }
+  .gb-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 2px 0 8px; }
+  .gb-del:hover { color: var(--err); }
+  .gb-empty { color: var(--muted); font-size: 14.5px; padding: 6px 0 10px; }
+
+  .who-badge {
+    display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+    border: 1px solid var(--accent); color: var(--accent); margin-left: 6px;
+  }
+</style>
+</head>
+<body>
+
+<nav class="glass">
+  <div class="logo">※ <b>椋羽</b></div>
+  <div class="menu">
+    <a href="#about">关于</a>
+    <a href="games.html">小游戏</a>
+    <a href="memory/">🧠 记忆宝</a>
+    <a href="users.html">用户列表</a>
+    <a href="profile.html">个人界面</a>
+    <a href="#notes">笔记</a>
+    <a href="#guestbook">留言</a>
+    <a href="#contact">联系</a>
+  </div>
+  <div class="right">
+    <button class="icon-btn" data-theme-toggle>🌙</button>
+    <a class="icon-btn" href="chat.html" style="text-decoration:none">AI 对话</a>
+    <button class="icon-btn" id="btn-edit" style="display:none">✎ 编辑</button>
+    <a class="icon-btn" id="mb-chip" href="profile.html" style="display:none;text-decoration:none"></a>
+    <button class="icon-btn" id="btn-auth">登录</button>
+  </div>
+</nav>
+
+<main class="wrap">
+  <header class="hero">
+    <div class="kicker" id="t-kicker">HELLO, WORLD</div>
+    <h1><span id="t-titleA">你好，我是</span><span id="t-titleB">你的名字</span></h1>
+    <div class="typing"><span id="typed"></span><span class="cursor"></span></div>
+    <div class="actions">
+      <a class="btn-solid" href="chat.html">和 AI 聊两句</a>
+      <a class="btn-ghost" href="games.html">去摸鱼打游戏</a>
+      <a class="btn-ghost" href="memory/">🧠 打开记忆宝</a>
+      <a class="btn-ghost" href="#notes">看看我的笔记</a>
+    </div>
+  </header>
+
+  <div class="daily-grid">
+    <section class="panel daily-card" aria-labelledby="daily-heading">
+      <h2 id="daily-heading">每日一句</h2>
+      <p id="daily-quote"></p>
+      <p class="daily-meta">本站原创 · <time id="daily-date"></time> · 北京时间</p>
+    </section>
+    <section class="panel daily-card" aria-labelledby="exam-heading">
+      <h2 id="exam-heading">考试倒计时</h2>
+      <p id="exam-status" role="status">尚未设置考试</p>
+      <p class="daily-meta" id="exam-detail">自行设置考试名称和日期，按北京时间计算天数，仅保存于本浏览器。</p>
+      <form class="exam-form" id="exam-form" novalidate>
+        <label for="exam-name">考试名称</label>
+        <input id="exam-name" type="text" maxlength="60" placeholder="例如：期末考试" required>
+        <label for="exam-date">考试日期</label>
+        <input id="exam-date" type="date" min="0001-01-01" max="9999-12-31" required>
+        <div class="exam-buttons">
+          <button class="btn-solid" type="submit">保存设置</button>
+          <button class="btn-ghost" type="button" id="exam-clear">清除设置</button>
+        </div>
+        <p id="exam-feedback" role="status"></p>
+      </form>
+    </section>
+  </div>
+
+  <section id="about">
+    <div class="sec-head reveal"><span class="num">01</span><h2>关于我</h2><span class="rule"></span></div>
+    <div class="panel reveal">
+      <div class="about-body" id="t-about"></div>
+      <div class="facts">
+        <div class="fact"><div class="n" id="f-notes">0</div><div class="t">篇笔记</div></div>
+        <div class="fact"><div class="n" id="f-games">35</div><div class="t">个游戏</div></div>
+        <div class="fact"><div class="n" id="f-user">未登录</div><div class="t">当前身份</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="games">
+    <div class="sec-head reveal">
+      <span class="num">02</span><h2>小游戏</h2><span class="rule"></span>
+      <a class="more" href="games.html">全部 35 个 →</a>
+    </div>
+    <div class="card-grid reveal" id="featured"></div>
+  </section>
+
+  <section id="notes">
+    <div class="sec-head reveal"><span class="num">03</span><h2>学习笔记</h2><span class="rule"></span></div>
+    <div class="notes reveal" id="note-list"></div>
+    <div class="notes-empty reveal" id="note-empty">
+      还没有笔记。去 <a href="chat.html">AI 对话</a> 页面提问，回答下面有「★ 存为笔记」按钮，点一下就会出现在这里。
+    </div>
+  </section>
+
+  <section id="guestbook">
+    <div class="sec-head reveal"><span class="num">05</span><h2>给 wq 留言</h2><span class="rule"></span></div>
+    <div class="panel reveal">
+      <div class="sub" style="color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.9">
+        登录后可以留言，内容会永久保存，所有人都能看到。
+      </div>
+      <textarea id="gb-input" placeholder="说点什么…（登录后才能发送）" style="width:100%;min-height:88px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.8;outline:none;resize:vertical"></textarea>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
+        <button class="btn-solid" id="gb-send" style="border:none;cursor:pointer">发送留言</button>
+        <span id="gb-hint" style="color:var(--muted);font-size:13px"></span>
+      </div>
+      <div id="gb-list" style="margin-top:22px"></div>
+    </div>
+  </section>
+
+  <section id="contact">
+    <div class="sec-head reveal"><span class="num">04</span><h2>联系我</h2><span class="rule"></span></div>
+    <ul class="contact reveal">
+      <li><a id="c-email" href="#">✉&nbsp; 邮箱</a></li>
+      <li><a id="c-github" href="#" target="_blank" rel="noopener noreferrer">⌨&nbsp; GitHub</a></li>
+      <li><a id="c-forum" href="#" target="_blank" rel="noopener noreferrer">※&nbsp; 我的论坛</a></li>
+    </ul>
+  </section>
+</main>
+
+<footer>用 <span class="heart">♥</span> 和一点强迫症做成 · 托管于 Vercel</footer>
+
+<!-- 登录 / 注册 -->
+<div class="modal" id="login-mask">
+  <div class="box">
+    <button class="close-x" data-close="login-mask">×</button>
+    <div class="tabs">
+      <button class="tab on" data-tab="in" type="button">登录</button>
+      <button class="tab" data-tab="up" type="button">注册</button>
+    </div>
+
+    <div id="pane-in">
+      <h3>欢迎回来</h3>
+      <div class="sub">用户名 + 密码。登录后笔记、对话、留言都会存到云端。</div>
+      <label>用户名</label>
+      <input id="login-user" autocomplete="username" placeholder="qwwq">
+      <label>密码</label>
+      <input id="login-pw" type="password" autocomplete="current-password" placeholder="••••••••">
+      <div class="errline" id="login-err"></div>
+      <div class="row-btns">
+        <button class="btn-primary" id="login-do">登录</button>
+      </div>
+    </div>
+
+    <div id="pane-up" style="display:none">
+      <h3>创建账号</h3>
+      <div class="sub">用户名 + 密码即可，不需要邮箱。<b>第一个注册的账号自动成为主用户（管理员）</b>。</div>
+      <label>用户名（2–20 位字母/数字/下划线）</label>
+      <input id="reg-user" autocomplete="username" placeholder="例如 wq">
+      <label>密码（至少 6 位）</label>
+      <input id="reg-pw" type="password" autocomplete="new-password" placeholder="••••••••">
+      <label>再输一次密码</label>
+      <input id="reg-pw2" type="password" autocomplete="new-password" placeholder="••••••••">
+      <div class="errline" id="reg-err"></div>
+      <div class="row-btns">
+        <button class="btn-primary" id="reg-do">注册并登录</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 编辑首页文字 -->
+<div class="modal" id="edit-mask">
+  <div class="box">
+    <button class="close-x" data-close="edit-mask">×</button>
+    <h3>✎ 编辑首页文字</h3>
+    <div class="sub">只有主用户能改。改完点保存，立刻生效（保存在本浏览器）。</div>
+
+    <label>顶部小字</label>
+    <input id="e-kicker">
+    <label>大标题第一行</label>
+    <input id="e-titleA">
+    <label>大标题第二行（你的名字）</label>
+    <input id="e-titleB">
+    <label>打字机句子（一行一句）</label>
+    <textarea id="e-lines"></textarea>
+    <label>关于我（一段一行，空行分段）</label>
+    <textarea id="e-about" style="min-height:120px"></textarea>
+    <label>邮箱</label>
+    <input id="e-email">
+    <label>GitHub 链接</label>
+    <input id="e-github">
+    <label>论坛链接</label>
+    <input id="e-forum">
+
+    <div class="row-btns">
+      <button class="btn-primary" id="edit-save">保存</button>
+      <button class="btn-line" id="edit-reset">恢复默认</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/vendor/katex/katex.min.js"></script>
+<script src="assets/vendor/katex/auto-render.min.js"></script>
+<script src="assets/math-render.js"></script>
+<script src="assets/cloud-config.js"></script>
+<script src="assets/cloud.js"></script>
+<script src="assets/theme.js"></script>
+<script src="assets/home-modules.js"></script>
+<script>
+/* ================= 站内身份（记忆宝账号） ================= */
+document.addEventListener("mb-session", e => {
+  const chip = document.getElementById("mb-chip");
+  if (!chip || !e.detail || !e.detail.user) return;
+  chip.style.display = "inline-block";
+  chip.textContent = "👤 " + e.detail.user + (e.detail.admin ? "★" : "");
+  chip.title = "个人界面" + (e.detail.realName ? "（" + e.detail.realName + "）" : "");
+});
+
+/* ================= 北京时间每日一句与考试倒计时 ================= */
+const DAY_MS = 86400000;
+const EXAM_KEY = "homepage_exam_v1";
+const DAILY_QUOTES = [
+  "把今天的一点疑惑，变成明天的一点清楚。",
+  "先写下第一步，思路才有落脚的地方。",
+  "慢一点想明白，比快一点猜对更值得。",
+  "难题可以拆开，进步也可以一点点积累。",
+  "认真改过的一处错误，就是下一次的提醒。",
+  "给好奇心留一页空白，让问题继续生长。",
+  "把基础多走一遍，是为了走远时更稳。",
+  "今天愿意再试一次，就没有白费这一页纸。",
+  "不必一次看见终点，先看清脚下这一行。",
+  "记住结论之外，也给推理留一个位置。",
+  "做完以后回头看看，往往会发现新的路。",
+  "专注于眼前的一小步，时间会替你连接它们。"
+];
+
+function beijingDate(now = Date.now()) {
+  return new Date(Number(now) + 8 * 3600000).toISOString().slice(0, 10);
+}
+
+function dateDay(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.slice(0, 4) === "0000") return null;
+  const ms = Date.parse(value + "T00:00:00Z");
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value) return null;
+  return ms / DAY_MS;
+}
+
+function validExam(value) {
+  return !!value && typeof value.name === "string" && value.name.trim().length > 0
+    && value.name.trim().length <= 60 && dateDay(value.date) !== null;
+}
+
+function loadExam() {
+  try {
+    const value = JSON.parse(localStorage.getItem(EXAM_KEY));
+    return validExam(value) ? { name: value.name.trim(), date: value.date } : null;
+  } catch (_) { return null; }
+}
+let exam = loadExam();
+
+function examFeedback(message, error = false) {
+  const el = document.getElementById("exam-feedback");
+  el.textContent = message;
+  el.classList.toggle("error", error);
+}
+
+function renderDaily() {
+  const today = beijingDate();
+  const day = dateDay(today);
+  document.getElementById("daily-quote").textContent = DAILY_QUOTES[((day % DAILY_QUOTES.length) + DAILY_QUOTES.length) % DAILY_QUOTES.length];
+  const date = document.getElementById("daily-date");
+  date.textContent = today;
+  date.dateTime = today;
+  const status = document.getElementById("exam-status");
+  const detail = document.getElementById("exam-detail");
+  if (!exam) {
+    status.textContent = "尚未设置考试";
+    detail.textContent = "自行设置考试名称和日期，按北京时间计算天数，仅保存于本浏览器。";
+    return;
+  }
+  const days = dateDay(exam.date) - day;
+  status.textContent = days > 0 ? exam.name + " · 还有 " + days + " 天"
+    : days === 0 ? exam.name + " · 就在今天" : exam.name + " · 已结束";
+  detail.textContent = "考试日期：" + exam.date + "（北京时间）";
+}
+
+function fillExamForm() {
+  document.getElementById("exam-name").value = exam ? exam.name : "";
+  document.getElementById("exam-date").value = exam ? exam.date : "";
+}
+
+fillExamForm();
+renderDaily();
+document.getElementById("exam-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = document.getElementById("exam-name").value.trim();
+  const date = document.getElementById("exam-date").value;
+  if (!name || name.length > 60) { examFeedback("请填写 1–60 个字符的考试名称。", true); return; }
+  if (dateDay(date) === null) { examFeedback("请选择有效日期（0001-01-01 至 9999-12-31）。", true); return; }
+  const next = { name, date };
+  try { localStorage.setItem(EXAM_KEY, JSON.stringify(next)); }
+  catch (_) { examFeedback("浏览器无法保存设置，请检查本地存储权限后重试。", true); return; }
+  exam = next;
+  renderDaily();
+  examFeedback("已保存于本浏览器。");
+});
+document.getElementById("exam-clear").addEventListener("click", () => {
+  try { localStorage.removeItem(EXAM_KEY); }
+  catch (_) { examFeedback("无法清除设置，请检查本地存储权限后重试。", true); return; }
+  exam = null;
+  fillExamForm();
+  renderDaily();
+  examFeedback("已清除考试设置。");
+});
+setInterval(renderDaily, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) renderDaily(); });
+window.addEventListener("storage", e => {
+  if (e.key === EXAM_KEY || e.key === null) {
+    exam = loadExam();
+    fillExamForm();
+    renderDaily();
+    examFeedback("");
+  }
+});
+
+/* ================= 首页文字（可被主用户编辑） ================= */
+const TEXT_KEY = "site_text_v1";
+const DEFAULT_TEXT = {
+  kicker: "HELLO, WORLD",
+  titleA: "你好，我是",
+  titleB: "你的名字",
+  lines: [
+    "一名高中生，正在学着自己搭网站。",
+    "喜欢数学、物理，和一切能折腾的东西。",
+    "这里记录我的学习与胡思乱想。"
+  ],
+  about: [
+    "这里写自我介绍。登录主用户后点右上角「✎ 编辑」就能改成你自己的。",
+    "这个网站是我自己搭的——写完代码、部署上线，全程自己动手。下面还有 AI 对话和摸鱼小游戏。"
+  ],
+  email: "you@example.com",
+  github: "https://github.com/你的用户名",
+  forum: "https://qwwq.flarum.cloud"
+};
+
+function loadText() {
+  let t = {};
+  try { t = JSON.parse(localStorage.getItem(TEXT_KEY)) || {}; } catch (_) { t = {}; }
+  return Object.assign({}, DEFAULT_TEXT, t);
+}
+let TEXT = loadText();
+
+/* 打字机 */
+let typingTimer = null;
+function startTyping() {
+  const lines = (TEXT.lines && TEXT.lines.length) ? TEXT.lines : DEFAULT_TEXT.lines;
+  const el = document.getElementById("typed");
+  let li = 0, ci = 0, deleting = false;
+  if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
+  el.textContent = "";
+
+  function tick() {
+    const s = lines[li % lines.length];
+    if (!deleting) {
+      el.textContent = s.slice(0, ++ci);
+      if (ci >= s.length) { deleting = true; typingTimer = setTimeout(tick, 2200); return; }
+      typingTimer = setTimeout(tick, 90);
+    } else {
+      el.textContent = s.slice(0, --ci);
+      if (ci <= 0) { deleting = false; li++; typingTimer = setTimeout(tick, 480); return; }
+      typingTimer = setTimeout(tick, 32);
+    }
+  }
+  tick();
+}
+
+function renderText() {
+  document.getElementById("t-kicker").textContent = TEXT.kicker || "";
+  document.getElementById("t-titleA").textContent = TEXT.titleA || "";
+  document.getElementById("t-titleB").textContent = TEXT.titleB || "";
+
+  const box = document.getElementById("t-about");
+  box.innerHTML = "";
+  (TEXT.about || []).forEach(p => {
+    if (!p.trim()) return;
+    const el = document.createElement("p");
+    el.textContent = p;
+    box.appendChild(el);
+  });
+
+  const mail = document.getElementById("c-email");
+  mail.textContent = "✉  邮箱：" + (TEXT.email || "");
+  mail.href = "mailto:" + (TEXT.email || "");
+
+  const gh = document.getElementById("c-github");
+  gh.textContent = "⌨  GitHub：" + (TEXT.github || "").replace(/^https?:\/\//, "");
+  gh.href = TEXT.github || "#";
+
+  const fm = document.getElementById("c-forum");
+  fm.textContent = "※  我的论坛：" + (TEXT.forum || "").replace(/^https?:\/\//, "");
+  fm.href = TEXT.forum || "#";
+
+  startTyping();
+}
+renderText();
+
+/* ================= 小游戏精选 ================= */
+const FEATURED = [
+  { name: "1% 造物主", url: "pages/creator/index.html", desc: "本站自制的文字冒险", local: true },
+  { name: "扫雷", url: "https://www.minesweeper.cn/", desc: "经典扫雷" },
+  { name: "小游戏合集", url: "https://game.hullqin.cn/", desc: "几十个小游戏" },
+  { name: "florr.io", url: "https://florr.io/", desc: "打怪收集花瓣" },
+  { name: "沙子沙盒", url: "https://sandspiel.club/", desc: "物理沙盒" },
+  { name: "OI 重开模拟器", url: "https://molmin.github.io/oi-remake-game/", desc: "从零开始的 OI" },
+  { name: "Poki 平台", url: "https://poki.com/zh", desc: "上千个游戏" },
+  { name: "信任的进化", url: "https://dccxi.com/trust/", desc: "博弈论小游戏" },
+  { name: "MC 网页版", url: "https://b.mc.js.cool/", desc: "浏览器里进服务器" }
+];
+(function renderFeatured() {
+  const grid = document.getElementById("featured");
+  FEATURED.forEach(g => {
+    const a = document.createElement("a");
+    a.className = "gcard";
+    a.href = g.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.innerHTML = '<div class="gname"></div><div class="gdesc"></div>';
+    a.querySelector(".gname").textContent = g.name;
+    a.querySelector(".gdesc").textContent = g.desc;
+    grid.appendChild(a);
+  });
+})();
+
+/* ================= 笔记（私人：只有本人可见） ================= */
+let me = null;   // { id, username, role }
+let notesRenderVersion = 0;
+
+async function renderNotes() {
+  const version = ++notesRenderVersion;
+  const viewerId = me && me.id;
+  const list = document.getElementById("note-list");
+  const empty = document.getElementById("note-empty");
+  const counter = document.getElementById("f-notes");
+  list.innerHTML = "";
+
+  // 未配置云端 → 用本机旧数据
+  if (!(window.Cloud && Cloud.enabled)) {
+    let local = [];
+    try { local = JSON.parse(localStorage.getItem("notes_v1")) || []; } catch (_) {}
+    counter.textContent = local.length;
+    if (!local.length) { empty.style.display = "block"; return; }
+    empty.style.display = "none";
+    paintNotes(local);
+    return;
+  }
+
+  // 没登录：不显示任何人的笔记
+  if (!me) {
+    counter.textContent = "—";
+    empty.style.display = "block";
+    empty.innerHTML = '笔记是私人的，只有你自己登录后才能看到。先 <a href="#" id="note-login">登录 / 注册</a>。';
+    const link = document.getElementById("note-login");
+    if (link) link.onclick = e => { e.preventDefault(); document.getElementById("login-mask").classList.add("show"); };
+    return;
+  }
+
+  let notes = [];
+  try {
+    const rows = await Cloud.notesList(100);
+    if (version !== notesRenderVersion || !me || me.id !== viewerId) return;
+    notes = rows.map(n => ({
+      id: n.id, title: n.title, content: n.content, time: n.created_at, cloud: true
+    }));
+  } catch (e) {
+    if (version !== notesRenderVersion || !me || me.id !== viewerId) return;
+    counter.textContent = "—";
+    empty.style.display = "block";
+    empty.textContent = "笔记读取失败：" + e.message;
+    return;
+  }
+
+  counter.textContent = notes.length;
+  if (!notes.length) {
+    empty.style.display = "block";
+    empty.innerHTML = '你还没有笔记。去 <a href="chat.html">AI 对话</a> 提问，回答下面有「★ 存为笔记」按钮，存下的只有你自己能看。';
+    return;
+  }
+  empty.style.display = "none";
+  paintNotes(notes);
+}
+
+function paintNotes(notes) {
+  const list = document.getElementById("note-list");
+  notes.forEach(n => {
+    const item = document.createElement("div");
+    item.className = "note-item";
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = n.title || "AI 回答";
+    const date = document.createElement("span");
+    date.className = "date";
+    date.textContent = (n.time || "").slice(0, 10);
+    item.appendChild(title); item.appendChild(date);
+
+    const body = document.createElement("div");
+    body.className = "note-body";
+    body.textContent = n.content || "";
+    if (window.renderNoteMath) window.renderNoteMath(body);
+
+    item.onclick = () => body.classList.toggle("open");
+    list.appendChild(item);
+    list.appendChild(body);
+  });
+}
+
+/* ================= 云端首页文字 ================= */
+async function loadTextFromCloud() {
+  if (!(window.Cloud && Cloud.enabled)) return;
+  try {
+    const d = await Cloud.siteText();
+    if (d && Object.keys(d).length) {
+      TEXT = Object.assign({}, DEFAULT_TEXT, d);
+      try { localStorage.setItem(TEXT_KEY, JSON.stringify(TEXT)); } catch (_) {}
+      renderText();
+    }
+  } catch (e) { console.warn("云端首页文字读取失败", e); }
+}
+
+/* ================= 账号（云端真登录） ================= */
+function renderAuth() {
+  const btn = document.getElementById("btn-auth");
+  const edit = document.getElementById("btn-edit");
+  const badge = document.getElementById("f-user");
+  if (me) {
+    btn.textContent = me.username + " · 退出";
+    edit.style.display = (me.role === "admin") ? "inline-block" : "none";
+    badge.textContent = me.username + (me.role === "admin" ? "（主用户）" : "");
+    document.getElementById("gb-hint").textContent = "以 " + me.username + " 的身份留言";
+  } else {
+    btn.textContent = "登录";
+    edit.style.display = "none";
+    badge.textContent = "未登录";
+    document.getElementById("gb-hint").textContent = "登录后才能留言";
+  }
+}
+
+async function refreshMe() {
+  if (!(window.Cloud && Cloud.enabled)) { me = null; renderAuth(); return; }
+  if (!Cloud.user()) { me = null; renderAuth(); return; }
+  const p = await Cloud.profile().catch(() => null);
+  const u = Cloud.user();
+  me = {
+    id: u.id,
+    username: p ? p.username : String(u.email || "user").split("@")[0],
+    role: p ? p.role : "member"
+  };
+  renderAuth();
+}
+
+document.getElementById("btn-auth").onclick = async () => {
+  if (!(window.Cloud && Cloud.enabled)) {
+    alert("云端还没配置：请先在 assets/cloud-config.js 里填上 Supabase 的 URL 和 anon key。");
+    return;
+  }
+  if (me) {
+    await Cloud.signOut();
+    me = null; renderAuth(); renderNotes(); renderGuestbook();
+    return;
+  }
+  document.getElementById("login-err").textContent = "";
+  document.getElementById("login-mask").classList.add("show");
+};
+
+/* 弹窗里的 登录/注册 切换 */
+document.querySelectorAll(".tab").forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
+    document.getElementById("pane-in").style.display = (t.dataset.tab === "in") ? "block" : "none";
+    document.getElementById("pane-up").style.display = (t.dataset.tab === "up") ? "block" : "none";
+  };
+});
+
+document.getElementById("login-do").onclick = async () => {
+  const u = document.getElementById("login-user").value.trim();
+  const p = document.getElementById("login-pw").value;
+  const err = document.getElementById("login-err");
+  if (!u || !p) { err.textContent = "用户名和密码都要填。"; return; }
+  err.textContent = "正在登录…";
+  try {
+    await Cloud.signIn(u, p);
+    await refreshMe();
+    document.getElementById("login-mask").classList.remove("show");
+    document.getElementById("login-pw").value = "";
+    renderNotes(); renderGuestbook();
+  } catch (e) {
+    err.textContent = /invalid|credentials/i.test(e.message)
+      ? "用户名或密码不对。"
+      : ("登录失败：" + e.message);
+  }
+};
+
+document.getElementById("reg-do").onclick = async () => {
+  const u = document.getElementById("reg-user").value.trim();
+  const p = document.getElementById("reg-pw").value;
+  const p2 = document.getElementById("reg-pw2").value;
+  const err = document.getElementById("reg-err");
+  if (!u || !p) { err.textContent = "用户名和密码都要填。"; return; }
+  if (p !== p2) { err.textContent = "两次密码不一样。"; return; }
+  err.textContent = "正在创建…";
+  try {
+    await Cloud.signUp(u, p);
+    await refreshMe();
+    document.getElementById("login-mask").classList.remove("show");
+    document.getElementById("reg-pw").value = "";
+    document.getElementById("reg-pw2").value = "";
+    renderNotes(); renderGuestbook();
+    alert("注册成功，已登录为「" + u + "」。");
+  } catch (e) {
+    err.textContent = /already|registered|exists/i.test(e.message)
+      ? "这个用户名已经被注册了。"
+      : ("注册失败：" + e.message);
+  }
+};
+
+document.getElementById("login-pw").addEventListener("keydown", e => {
+  if (e.key === "Enter") document.getElementById("login-do").click();
+});
+
+/* ================= 留言板 ================= */
+async function renderGuestbook() {
+  const box = document.getElementById("gb-list");
+  if (!(window.Cloud && Cloud.enabled)) {
+    box.innerHTML = '<div class="gb-empty">云端还没配置，留言功能暂不可用。</div>';
+    return;
+  }
+  let rows = [];
+  try {
+    rows = await Cloud.msgList(50);
+  } catch (e) {
+    box.innerHTML = '<div class="gb-empty">留言读取失败：' + e.message + '</div>';
+    return;
+  }
+  if (!rows.length) {
+    box.innerHTML = '<div class="gb-empty">还没有留言，来当第一个吧。</div>';
+    return;
+  }
+  box.innerHTML = "";
+  rows.forEach(m => {
+    const div = document.createElement("div");
+    div.className = "gb-item";
+    const head = document.createElement("div");
+    head.className = "gb-head";
+    const name = document.createElement("span");
+    name.className = "gb-name";
+    name.textContent = m.name || "访客";
+    const right = document.createElement("span");
+    right.className = "gb-time";
+    right.textContent = new Date(m.created_at).toLocaleString("zh-CN", { hour12: false }).slice(5);
+    head.appendChild(name); head.appendChild(right);
+
+    const canDel = me && (me.role === "admin" || me.id === m.user_id);
+    if (canDel) {
+      const del = document.createElement("button");
+      del.className = "gb-del";
+      del.textContent = "删除";
+      del.onclick = async () => {
+        if (!confirm("删掉这条留言？")) return;
+        try { await Cloud.msgDel(m.id); renderGuestbook(); }
+        catch (e) { alert("删除失败：" + e.message); }
+      };
+      right.appendChild(del);
+    }
+
+    const text = document.createElement("div");
+    text.className = "gb-text";
+    text.textContent = m.content;
+
+    div.appendChild(head); div.appendChild(text);
+    box.appendChild(div);
+  });
+}
+
+document.getElementById("gb-send").onclick = async () => {
+  const ta = document.getElementById("gb-input");
+  const v = ta.value.trim();
+  if (!v) return;
+  if (!me) {
+    document.getElementById("login-mask").classList.add("show");
+    return;
+  }
+  const btn = document.getElementById("gb-send");
+  btn.disabled = true; btn.textContent = "发送中…";
+  try {
+    await Cloud.msgAdd(v);
+    ta.value = "";
+    await renderGuestbook();
+  } catch (e) {
+    alert("留言失败：" + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "发送留言";
+  }
+};
+
+/* ================= 编辑首页文字（仅主用户） ================= */
+document.getElementById("btn-edit").onclick = () => {
+  if (!me || me.role !== "admin") { alert("只有主用户能编辑。"); return; }
+  document.getElementById("e-kicker").value = TEXT.kicker || "";
+  document.getElementById("e-titleA").value = TEXT.titleA || "";
+  document.getElementById("e-titleB").value = TEXT.titleB || "";
+  document.getElementById("e-lines").value = (TEXT.lines || []).join("\n");
+  document.getElementById("e-about").value = (TEXT.about || []).join("\n\n");
+  document.getElementById("e-email").value = TEXT.email || "";
+  document.getElementById("e-github").value = TEXT.github || "";
+  document.getElementById("e-forum").value = TEXT.forum || "";
+  document.getElementById("edit-mask").classList.add("show");
+};
+
+document.getElementById("edit-save").onclick = async () => {
+  const next = {
+    kicker: document.getElementById("e-kicker").value.trim(),
+    titleA: document.getElementById("e-titleA").value.trim(),
+    titleB: document.getElementById("e-titleB").value.trim(),
+    lines: document.getElementById("e-lines").value.split("\n").map(s => s.trim()).filter(Boolean),
+    about: document.getElementById("e-about").value.split(/\n{2,}/).map(s => s.trim()).filter(Boolean),
+    email: document.getElementById("e-email").value.trim(),
+    github: document.getElementById("e-github").value.trim(),
+    forum: document.getElementById("e-forum").value.trim()
+  };
+  TEXT = Object.assign({}, DEFAULT_TEXT, next);
+  try { localStorage.setItem(TEXT_KEY, JSON.stringify(TEXT)); } catch (_) {}
+  renderText();
+  document.getElementById("edit-mask").classList.remove("show");
+
+  if (window.Cloud && Cloud.enabled) {
+    const btn = document.getElementById("edit-save");
+    btn.disabled = true; btn.textContent = "同步中…";
+    try {
+      await Cloud.saveSiteText(next);
+    } catch (e) {
+      alert("存到云端失败：" + e.message + "\n（只有主用户能改，请确认已登录主用户）");
+    } finally {
+      btn.disabled = false; btn.textContent = "保存";
+    }
+  }
+};
+
+document.getElementById("edit-reset").onclick = () => {
+  if (!confirm("恢复成默认文字？当前修改会丢掉。")) return;
+  localStorage.removeItem(TEXT_KEY);
+  TEXT = Object.assign({}, DEFAULT_TEXT);
+  renderText();
+  document.getElementById("edit-mask").classList.remove("show");
+};
+
+/* ================= 启动 ================= */
+(async function boot() {
+  await refreshMe();
+  await loadTextFromCloud();
+  await renderNotes();
+  await renderGuestbook();
+})();
+
+/* 弹窗关闭 */
+document.querySelectorAll("[data-close]").forEach(b => {
+  b.onclick = () => document.getElementById(b.dataset.close).classList.remove("show");
+});
+document.querySelectorAll(".modal").forEach(m => {
+  m.addEventListener("click", e => { if (e.target === m) m.classList.remove("show"); });
+});
+
+/* 滚动入场 */
+const io = new IntersectionObserver(es => {
+  es.forEach(e => { if (e.isIntersecting) e.target.classList.add("on"); });
+}, { threshold: .1 });
+document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+</script>
+
+</body>
+</html>

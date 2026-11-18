@@ -1,0 +1,15 @@
+{
+  "name": "memory-box",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "镇中记忆宝 · 服务器版（Vercel + Supabase）",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "dev:fake": "node scripts/dev-server.mjs --fake",
+    "test": "node tests/local-test.mjs && node tests/b2-test.mjs"
+  }
+}

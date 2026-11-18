@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>个人界面 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<script>
+  try {
+    var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
+    document.documentElement.dataset.theme = u.theme || "dark";
+    if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
+  } catch (e) {}
+</script>
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<style>
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 22px 90px; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin: 46px 0 22px; }
+  .sec-head:first-child { margin-top: 0; }
+  .sec-head .num { font-family: "SimHei", sans-serif; color: var(--accent); font-size: 14px; letter-spacing: 2px; }
+  .sec-head h2 { font-family: "SimHei", sans-serif; font-size: 22px; letter-spacing: 4px; }
+  .sec-head .rule { flex: 1; height: 1px; background: var(--line); }
+  .panel {
+    background: var(--glass); border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 28px; box-shadow: var(--shadow);
+  }
+  .id-card { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .avatar {
+    width: 64px; height: 64px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: "SimHei", sans-serif; font-size: 26px; border: 1px solid var(--accent);
+  }
+  .id-name { font-family: "SimHei", sans-serif; font-size: 20px; letter-spacing: 2px; }
+  .id-meta { color: var(--muted); font-size: 13.5px; margin-top: 4px; line-height: 1.9; }
+  .field label { display: block; color: var(--muted); font-size: 13px; margin: 14px 0 5px; }
+  .field input, .field textarea {
+    width: 100%; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line);
+    background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; outline: none;
+  }
+  .field input:focus, .field textarea:focus { border-color: var(--accent); }
+  .field textarea { min-height: 74px; resize: vertical; line-height: 1.8; }
+  .row-btns { display: flex; gap: 10px; margin-top: 16px; }
+  .row-btns button { padding: 9px 22px; border-radius: 9px; cursor: pointer; font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 1px; border: none; }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); }
+  .btn-line { background: none; border: 1px solid var(--line) !important; color: var(--muted); }
+  .feedback { color: var(--muted); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .feedback.err { color: var(--err); }
+
+  /* 用量条 */
+  .bar { margin: 18px 0 6px; }
+  .bar .bar-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-bottom: 7px; }
+  .bar .track { height: 12px; border-radius: 999px; background: var(--code-bg); overflow: hidden; border: 1px solid var(--line); }
+  .bar .fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #e0b06a); width: 0; transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .bar.warn .fill { background: linear-gradient(90deg, #e07b6a, #ef4444); }
+  .pct { color: var(--accent); font-family: "SimHei", sans-serif; }
+  .pct-warn { color: var(--err) !important; }
+  .secret-status { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13.5px; color: var(--muted); }
+  .dot-ok { width: 9px; height: 9px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px rgba(52,211,153,.7); }
+  .dot-off { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .tip { color: var(--muted); font-size: 12.5px; line-height: 1.9; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<nav class="glass">
+  <div class="logo">※ <b>椋羽</b></div>
+  <div class="menu">
+    <a href="index.html">首页</a>
+    <a href="memory/">🧠 记忆宝</a>
+    <a href="users.html">用户列表</a>
+  </div>
+  <div class="right">
+    <button class="icon-btn" data-theme-toggle>🌙</button>
+    <button class="icon-btn" id="btn-logout">退出</button>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="sec-head"><span class="num">PROFILE</span><h2>个人界面</h2><span class="rule"></span></div>
+
+  <section class="panel id-card" id="id-card">
+    <div class="avatar" id="avatar">?</div>
+    <div>
+      <div class="id-name" id="id-name">…</div>
+      <div class="id-meta" id="id-meta"></div>
+    </div>
+  </section>
+
+  <div class="sec-head"><span class="num">STORAGE</span><h2>空间占用</h2><span class="rule"></span></div>
+  <section class="panel" id="usage-panel">正在读取…</section>
+
+  <div class="sec-head"><span class="num">BIO</span><h2>我的签名</h2><span class="rule"></span></div>
+  <section class="panel">
+    <div class="field">
+      <label>签名（显示在用户列表，最长 200 字）</label>
+      <textarea id="bio-input" maxlength="200" placeholder="写点什么介绍自己…"></textarea>
+    </div>
+    <div class="row-btns">
+      <button class="btn-primary" id="bio-save">保存签名</button>
+    </div>
+    <div class="feedback" id="bio-feedback"></div>
+  </section>
+
+  <div class="sec-head"><span class="num">AI</span><h2>AI 模型与密钥</h2><span class="rule"></span></div>
+  <section class="panel">
+    <div class="field">
+      <label>模型名（如 gemini-2.5-flash-lite，留空则用默认）</label>
+      <input id="ai-model" placeholder="gemini-2.5-flash-lite">
+    </div>
+    <div class="field">
+      <label>API 密钥（OpenAI 兼容格式；可留空不填，用站点默认模型）</label>
+      <input id="ai-key" type="password" placeholder="sk-… / AIza…（保存后加密入库，不再显示）">
+    </div>
+    <div class="field">
+      <label>接口地址（可选，默认 Google Gemini OpenAI 兼容端点）</label>
+      <input id="ai-base" placeholder="https://…/v1">
+    </div>
+    <div class="row-btns">
+      <button class="btn-primary" id="ai-save">保存 AI 设置</button>
+      <button class="btn-line" id="ai-clear">清除已存密钥</button>
+    </div>
+    <div class="feedback" id="ai-feedback"></div>
+    <div class="secret-status" id="secret-status"><span class="dot-off"></span>未设置自带密钥</div>
+    <div class="tip">密钥使用 AES-256-GCM 加密后存入数据库，仅服务器转发 AI 请求时解密使用，任何接口都不会把它传回浏览器。画图等高级接口后续开放申请。</div>
+  </section>
+</main>
+
+<script src="assets/theme.js"></script>
+<script>
+function fmt(n) {
+  const units = ["B", "KiB", "MiB", "GiB"];
+  let i = 0; let v = Number(n) || 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return v.toFixed(i ? 1 : 0) + " " + units[i];
+}
+
+MB.requireAuth().then(session => {
+  document.getElementById("btn-logout").onclick = MB.logout;
+  // 身份卡
+  document.getElementById("avatar").textContent = session.name.slice(0, 1).toUpperCase();
+  document.getElementById("id-name").textContent = session.name + (session.admin ? "（管理员）" : "");
+  document.getElementById("id-meta").textContent =
+    (session.realName ? "真实姓名：" + session.realName + " · " : "") +
+    "性别：" + (session.gender || "保密") +
+    (session.admin ? " · 拥有管理权限" : "");
+  if (session.admin) {
+    const link = document.createElement("a");
+    link.href = "welcome.html?edit=1";
+    link.textContent = "✎ 编辑引导页文案与版本记录";
+    link.style.cssText = "display:inline-block;margin-top:10px;font-size:13px;color:var(--accent,#3b5bdb);text-decoration:none;border-bottom:1px dashed currentColor";
+    document.getElementById("id-meta").after(link);
+  }
+
+  // 空间占用
+  MB.api("/usage/me").then(usage => {
+    const panel = document.getElementById("usage-panel");
+    const items = [
+      { label: "个人空间 /users/" + session.name, used: usage.user.used, quota: usage.user.quota },
+      { label: "公共空间 /shared", used: usage.shared.used, quota: usage.shared.quota }
+    ];
+    panel.innerHTML = "";
+    items.forEach(item => {
+      const pct = Math.min(100, item.used / item.quota * 100);
+      const wrap = document.createElement("div");
+      wrap.className = "bar" + (pct >= 85 ? " warn" : "");
+      wrap.innerHTML =
+        '<div class="bar-head"><span>' + item.label + "</span><span>" +
+        fmt(item.used) + " / " + fmt(item.quota) + ' · <b class="pct' + (pct >= 85 ? " pct-warn" : "") + '">' + pct.toFixed(1) + "%</b></span></div>" +
+        '<div class="track"><div class="fill"></div></div>';
+      panel.appendChild(wrap);
+      requestAnimationFrame(() => { wrap.querySelector(".fill").style.width = pct + "%"; });
+    });
+    const groups = usage.groups || [];
+    if (groups.length) {
+      const note = document.createElement("div");
+      note.className = "tip";
+      note.textContent = "各目录：" + groups.map(g => g.path + " " + fmt(g.bytes)).join(" · ");
+      panel.appendChild(note);
+    }
+  }).catch(error => {
+    document.getElementById("usage-panel").textContent = "用量读取失败：" + error.message;
+  });
+
+  // 签名
+  const bioInput = document.getElementById("bio-input");
+  bioInput.value = session.bio || "";
+  document.getElementById("bio-save").onclick = async () => {
+    const feedback = document.getElementById("bio-feedback");
+    feedback.textContent = "保存中…"; feedback.classList.remove("err");
+    try {
+      await MB.api("/profile", { method: "POST", json: { bio: bioInput.value } });
+      feedback.textContent = "已保存。";
+    } catch (e) { feedback.textContent = e.message; feedback.classList.add("err"); }
+  };
+
+  // AI 设置
+  MB.api("/prefs?key=ai").then(prefs => {
+    document.getElementById("ai-model").value = prefs.model || "";
+    document.getElementById("ai-base").value = prefs.base || "";
+  }).catch(() => {});
+  MB.api("/secret").then(status => {
+    const el = document.getElementById("secret-status");
+    if (status.has) {
+      el.innerHTML = '<span class="dot-ok"></span>已设置自带密钥' +
+        (status.provider ? "（" + status.provider + "）" : "") +
+        (status.updated_at ? " · 更新于 " + String(status.updated_at).slice(0, 10) : "");
+      document.getElementById("ai-key").placeholder = "••••••••（已保存，留空则不修改）";
+    }
+  }).catch(() => {});
+
+  document.getElementById("ai-save").onclick = async () => {
+    const feedback = document.getElementById("ai-feedback");
+    feedback.textContent = "保存中…"; feedback.classList.remove("err");
+    try {
+      const model = document.getElementById("ai-model").value.trim();
+      const base = document.getElementById("ai-base").value.trim();
+      await MB.api("/prefs", { method: "POST", json: { k: "ai", v: { model, base } } });
+      const key = document.getElementById("ai-key").value.trim();
+      if (key) {
+        await MB.api("/secret", { method: "POST", json: { key, provider: base } });
+        document.getElementById("ai-key").value = "";
+        document.getElementById("ai-key").placeholder = "••••••••（已保存，留空则不修改）";
+      }
+      const status = await MB.api("/secret");
+      const el = document.getElementById("secret-status");
+      el.innerHTML = status.has
+        ? '<span class="dot-ok"></span>已设置自带密钥'
+        : '<span class="dot-off"></span>未设置自带密钥（将使用站点默认模型）';
+      feedback.textContent = "已保存。下次 AI 对话自动生效。";
+    } catch (e) { feedback.textContent = e.message; feedback.classList.add("err"); }
+  };
+
+  document.getElementById("ai-clear").onclick = async () => {
+    const feedback = document.getElementById("ai-feedback");
+    try {
+      await MB.api("/secret", { method: "POST", json: { remove: true } });
+      document.getElementById("secret-status").innerHTML = '<span class="dot-off"></span>未设置自带密钥';
+      document.getElementById("ai-key").placeholder = "sk-… / AIza…（保存后加密入库，不再显示）";
+      feedback.textContent = "已清除自带密钥。";
+      feedback.classList.remove("err");
+    } catch (e) { feedback.textContent = e.message; feedback.classList.add("err"); }
+  };
+});
+</script>
+</body>
+</html>

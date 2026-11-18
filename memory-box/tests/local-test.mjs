@@ -1,0 +1,256 @@
+/* ============================================================
+   本地离线自测：用内存假数据库代替 Supabase，把主要接口跑一遍
+   运行：node tests/local-test.mjs
+   ============================================================ */
+
+process.env.SUPABASE_URL = "http://fake.supabase.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+process.env.MB_ADMIN_PASSWORD = "zzhdzj";
+process.env.MB_BUCKET = "memory";
+process.env.MB_DIRECT_LOCAL = "1";
+for (const name of ["B2_ENDPOINT", "B2_REGION", "B2_BUCKET", "B2_KEY_ID", "B2_APP_KEY"]) delete process.env[name];
+
+import { Writable } from "node:stream";
+import { installFakeSupabase, db, objects } from "./fake-supabase.mjs";
+
+installFakeSupabase();
+
+/* ---------------- 请求 / 响应假对象 ---------------- */
+
+function makeReq(method, path, { headers = {}, body } = {}) {
+  const url = new URL("http://site.test" + path);
+  const route = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+  const buffer = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const request = {
+    method,
+    url: url.pathname + url.search,
+    headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
+    query: { route },
+    body: buffer
+  };
+  if (buffer) {
+    request[Symbol.asyncIterator] = async function* () { yield buffer; };
+  }
+  return request;
+}
+
+function makeRes() {
+  const chunks = [];
+  const res = new Writable({
+    write(chunk, encoding, callback) {
+      chunks.push(Buffer.from(chunk));
+      callback();
+    }
+  });
+  res.statusCode = 200;
+  res.headers = {};
+  res.setHeader = (key, value) => {
+    res.headers[key.toLowerCase()] = value;
+  };
+  res.payload = () => {
+    const text = Buffer.concat(chunks).toString("utf8");
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      return text;
+    }
+  };
+  res.raw = () => Buffer.concat(chunks);
+  return res;
+}
+
+const call = async (method, path, options) => {
+  const req = makeReq(method, path, options);
+  const res = makeRes();
+  await handler(req, res);
+  return res;
+};
+
+/* ---------------- 测试 ---------------- */
+
+const { default: handler } = await import("../api/[...route].js");
+let passed = 0;
+function check(name, condition, detail) {
+  if (condition) {
+    passed++;
+    console.log("  ✓ " + name);
+  } else {
+    console.error("  ✗ " + name, detail === undefined ? "" : JSON.stringify(detail));
+    process.exitCode = 1;
+  }
+}
+
+console.log("\n[1] 首次启动与管理员");
+let response = await call("GET", "/api/session");
+check("访客会话返回空用户", response.payload().user === "" && response.payload().storage.writable);
+check("内置 admin 已创建", db.mb_users.some(user => user.name === "admin"));
+response = await call("POST", "/api/login", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "admin", password: "zzhdzj", device: "test" }) });
+const admin = response.payload();
+check("admin 用初始密码登录", !!admin.token, admin);
+
+console.log("\n[2] 注册与登录");
+response = await call("POST", "/api/register", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "aaa", password: "123456" }) });
+check("注册新账号", response.statusCode === 200, response.payload());
+response = await call("POST", "/api/login", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "aaa", password: "123456" }) });
+const aaa = response.payload();
+check("新账号可以登录", !!aaa.token);
+response = await call("GET", "/api/session", { headers: { Authorization: `Bearer ${aaa.token}` } });
+check("会话带出 profile/admin", response.payload().profile.startsWith("aaa-") && response.payload().admin === false);
+
+console.log("\n[3] 目录与文件");
+const auth = { Authorization: `Bearer ${aaa.token}` };
+response = await call("POST", "/api/mkdir", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/notes" }) });
+check("新建文件夹", response.statusCode === 200, response.payload());
+response = await call("PUT", "/api/file?path=%2Fusers%2Faaa%2Fhello.txt&create=1", { headers: auth, body: "你好，记忆宝" });
+check("创建文本文件", response.statusCode === 200, response.payload());
+response = await call("GET", "/api/list?path=%2Fusers%2Faaa&offset=0", { headers: auth });
+const listing = response.payload();
+check("列出目录（目录在前）", listing.entries[0].name === "notes" && listing.entries[0].directory, listing);
+check("文件大小以字符串返回", listing.entries[1].size === String(Buffer.byteLength("你好，记忆宝")), listing.entries[1]);
+response = await call("GET", "/api/file?path=%2Fusers%2Faaa%2Fhello.txt", { headers: auth });
+check("读取文件正文", response.raw().toString() === "你好，记忆宝");
+check("带 x-file-version", !!response.headers["x-file-version"]);
+response = await call("GET", "/api/file?path=%2Fusers%2Faaa%2Fhello.txt", { headers: { ...auth, Range: "bytes=0-2" } });
+check("Range 返回 206 + 前 3 字节", response.statusCode === 206 && response.raw().length === 3, response.headers);
+
+console.log("\n[4] 权限边界");
+response = await call("GET", "/api/list?path=%2Fusers%2Fadmin&offset=0", { headers: auth });
+check("普通账号读不到别人的私有目录", response.statusCode === 403, response.payload());
+response = await call("GET", "/api/list?path=%2Fshared&offset=0");
+check("访客可读共享区", response.statusCode === 200, response.payload());
+response = await call("PUT", "/api/file?path=%2Fshared%2Fx.txt&create=1", { headers: auth, body: "x" });
+check("普通账号不能往共享区新增", response.statusCode === 403, response.payload());
+
+console.log("\n[5] 编辑独占");
+response = await call("POST", "/api/edit", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/hello.txt", key: "a".repeat(32) }) });
+check("取得编辑权", response.statusCode === 200, response.payload());
+response = await call("PUT", "/api/file?path=%2Fusers%2Faaa%2Fhello.txt", { headers: { ...auth, "x-edit-key": "b".repeat(32) }, body: "改" });
+check("错误编辑凭证被拒", response.statusCode === 409, response.payload());
+response = await call("PUT", "/api/file?path=%2Fusers%2Faaa%2Fhello.txt", { headers: { ...auth, "x-edit-key": "a".repeat(32) }, body: "改好了" });
+check("正确编辑凭证可保存", response.statusCode === 200, response.payload());
+
+console.log("\n[6] 预览令牌与公告");
+response = await call("POST", "/api/grant", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/hello.txt" }) });
+const grant = response.payload().token;
+response = await call("GET", `/api/file?path=%2Fusers%2Faaa%2Fhello.txt&grant=${grant}`);
+check("令牌可直接取文件（媒体标签场景）", response.statusCode === 200 && response.raw().toString() === "改好了");
+response = await call("GET", "/api/announcement");
+check("公告为空时也有 version", response.payload().text === "" && /^[0-9a-f]{64}$/.test(response.payload().version), response.payload());
+const editKey = "c".repeat(32);
+const adminAuth = { Authorization: `Bearer ${admin.token}` };
+await call("POST", "/api/edit", { headers: { ...adminAuth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/admin/announcement.md", key: editKey }) });
+response = await call("PUT", "/api/admin/announcement", { headers: { ...adminAuth, "x-edit-key": editKey }, body: "各位要好好学习" });
+check("管理员保存公告", response.statusCode === 200, response.payload());
+response = await call("GET", "/api/announcement");
+check("公告内容可读", response.payload().text === "各位要好好学习");
+
+console.log("\n[7] 聊天");
+response = await call("GET", "/api/chat?peer=group", { headers: auth });
+check("全员群初始可发消息", response.payload().canSend === true && response.payload().messages.length === 0);
+response = await call("POST", "/api/chat", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", peer: "group", text: "第一条", nonce: "1".repeat(32) }) });
+check("发送群消息", response.payload().id === 1, response.payload());
+response = await call("POST", "/api/chat", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", peer: "group", text: "第一条", nonce: "1".repeat(32) }) });
+check("同一 nonce 重发幂等", response.payload().id === 1);
+response = await call("POST", "/api/chat", { headers: { ...adminAuth, "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", peer: "group", text: "欢迎", nonce: "2".repeat(32) }) });
+check("管理员消息成为第 2 条", response.payload().id === 2);
+response = await call("GET", "/api/chat?peer=group", { headers: auth });
+check("拉取消息带 displayName/ageSeconds", response.payload().messages[1].displayName === "admin" && typeof response.payload().messages[1].ageSeconds === "number", response.payload().messages[1]);
+response = await call("POST", "/api/chat", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ action: "recall", peer: "group", id: 1 }) });
+check("撤回自己的消息", response.statusCode === 200, response.payload());
+response = await call("GET", "/api/chat?peer=group", { headers: auth });
+check("撤回后正文变成提示", response.payload().messages[0].recalled === true && response.payload().messages[0].text === "消息已撤回", response.payload().messages[0]);
+response = await call("GET", "/api/chat/summary", { headers: auth });
+check("会话列表含全员大群", response.payload().rooms.some(room => room.peer === "group"), response.payload());
+check("通讯录能看到 admin", response.payload().contacts.some(contact => contact.user === "admin"));
+
+console.log("\n[8] 复制与分享");
+response = await call("POST", "/api/transfers", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "share", peer: "group", path: "/users/aaa/hello.txt", nonce: "3".repeat(32) }) });
+check("分享文件到群（返回 done）", response.payload().done === true, response.payload());
+response = await call("POST", "/api/transfers", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "copy", path: "/users/aaa/hello.txt", folder: "/users/aaa/notes", nonce: "4".repeat(32) }) });
+check("复制到子目录", response.payload().target === "/users/aaa/notes/hello.txt", response.payload());
+response = await call("POST", "/api/transfers", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "copy", path: "/users/aaa/hello.txt", folder: "/users/aaa/notes", nonce: "5".repeat(32) }) });
+check("同名冲突提示", response.payload().error === "目标已存在", response.payload());
+response = await call("POST", "/api/transfers", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "copy", path: "/users/aaa/hello.txt", folder: "/users/aaa/notes", nonce: "6".repeat(32), conflict: "copy" }) });
+check("创建副本改名", response.payload().target === "/users/aaa/notes/hello (2).txt", response.payload());
+
+console.log("\n[9] 设置 / 索引 / 维护后台");
+response = await call("POST", "/api/settings", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ book: { path: "/users/aaa/hello.txt", type: "txt", page: 3 } }) });
+check("保存阅读进度", response.statusCode === 200);
+response = await call("GET", "/api/settings", { headers: auth });
+check("读回设置", response.payload().books?.[0]?.page === 3, response.payload());
+response = await call("PUT", "/api/reader-index?path=%2Fusers%2Faaa%2Fhello.txt", { headers: auth, body: JSON.stringify({ version: "v1", type: "txt", index: [1, 2, 3] }) });
+check("保存分页索引", response.statusCode === 200, response.payload());
+response = await call("GET", "/api/reader-index?path=%2Fusers%2Faaa%2Fhello.txt", { headers: auth });
+check("读回分页索引", response.payload().version === "v1" && response.payload().index.length === 3, response.payload());
+response = await call("GET", "/api/admin/status", { headers: adminAuth });
+check("管理员状态含用户与存储", response.payload().users.length === 2 && response.payload().storage.total > 0, response.payload());
+response = await call("GET", "/api/admin/status", { headers: auth });
+check("普通账号进不了后台", response.statusCode === 403);
+response = await call("GET", "/api/admin/usage", { headers: adminAuth });
+check("用量按目录汇总", Array.isArray(response.payload().groups), response.payload());
+response = await call("GET", "/api/admin/logs", { headers: adminAuth });
+check("日志列表非空", response.payload().entries.length > 0, response.payload());
+
+console.log("\n[10] 删除与改名");
+response = await call("POST", "/api/move", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/hello.txt", to: "/users/aaa/notes/moved.txt" }) });
+check("移动文件", response.statusCode === 200, response.payload());
+response = await call("POST", "/api/delete", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/notes" }) });
+check("删除整个目录", response.statusCode === 200, response.payload());
+check("对象存储已同步删除", ![...objects.keys()].some(key => key.startsWith("users/aaa/notes")));
+
+console.log("\n[11] 大文件直传");
+const bigBody = Buffer.alloc(6 * 1024 * 1024, 7);
+response = await call("POST", "/api/upload/sign", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/big.bin", create: true, size: bigBody.length }) });
+const ticket = response.payload();
+check("拿到直传凭证", response.statusCode === 200 && String(ticket.upload).startsWith("/api/mb/upload/local"), ticket);
+check("凭证带临时 token", /\?token=[0-9a-f]{32}/.test(ticket.upload || ""), ticket);
+response = await call("PUT", ticket.upload.replace("/api/mb", "/api"), { headers: { ...auth, "Content-Type": "application/octet-stream" }, body: bigBody });
+check("浏览器直传写入对象存储", response.statusCode === 200, response.payload());
+check("对象确实落在存储里", [...objects.values()].some(value => value.length === bigBody.length));
+response = await call("POST", "/api/upload/commit", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/big.bin", create: true, size: bigBody.length, ticket: ticket.ticket }) });
+check("登记文件大小", response.statusCode === 200 && db.mb_files.some(row => row.path === "/users/aaa/big.bin" && Number(row.size) === bigBody.length), response.payload());
+response = await call("GET", "/api/list?path=%2Fusers%2Faaa&offset=0", { headers: auth });
+check("列表里能看到大文件", response.payload().entries.some(entry => entry.name === "big.bin" && entry.size === String(bigBody.length)), response.payload());
+response = await call("POST", "/api/upload/sign", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/big.bin", create: true, size: 10 }) });
+check("已存在的文件不给直传凭证", response.statusCode === 409, response.payload());
+response = await call("POST", "/api/upload/sign", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/too.bin", create: true, size: 200 * 1024 * 1024 }) });
+check("超出单文件上限直接拒绝", response.statusCode === 413, response.payload());
+response = await call("POST", "/api/upload/commit", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/ghost.bin", create: true, size: 100 }) });
+check("没上传就登记会失败", response.statusCode === 400, response.payload());
+response = await call("POST", "/api/upload/sign", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/anon.bin", create: true, size: 10 }) });
+check("未登录不给直传凭证", response.statusCode === 401, response.payload());
+
+console.log("\n[12] 用户扩展信息 / 偏好 / 密钥 / 配额");
+response = await call("POST", "/api/register", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "bbb", password: "123456", realName: "李小明", gender: "女" }) });
+check("注册时收真实姓名与性别", response.statusCode === 200, response.payload());
+response = await call("POST", "/api/login", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "bbb", password: "123456" }) });
+const bbb = response.payload();
+const bbbAuth = { Authorization: `Bearer ${bbb.token}` };
+response = await call("GET", "/api/session", { headers: bbbAuth });
+check("会话带出真实姓名与性别", response.payload().realName === "李小明" && response.payload().gender === "女", response.payload());
+response = await call("GET", "/api/users", { headers: bbbAuth });
+check("用户列表不含真实姓名", response.statusCode === 200 && response.payload().users.some(user => user.name === "bbb" && user.realName === undefined), response.payload());
+response = await call("POST", "/api/profile", { headers: { ...bbbAuth, "Content-Type": "application/json" }, body: JSON.stringify({ bio: "普通用户", gender: "男" }) });
+check("修改个人资料", response.statusCode === 200);
+response = await call("GET", "/api/users", { headers: bbbAuth });
+check("列表里能看到签名", response.payload().users.find(user => user.name === "bbb")?.bio === "普通用户");
+response = await call("POST", "/api/prefs", { headers: { ...bbbAuth, "Content-Type": "application/json" }, body: JSON.stringify({ k: "home", v: { modules: { quote: true }, city: "杭州" } }) });
+check("保存用户偏好", response.statusCode === 200, response.payload());
+response = await call("GET", "/api/prefs?key=home", { headers: bbbAuth });
+check("读回用户偏好", response.payload().city === "杭州", response.payload());
+response = await call("GET", "/api/prefs?key=home", { headers: auth });
+check("别人的偏好读不到", !response.payload().city, response.payload());
+process.env.MB_SECRET_KEY = "test-master-secret-0123456789";
+response = await call("POST", "/api/secret", { headers: { ...bbbAuth, "Content-Type": "application/json" }, body: JSON.stringify({ key: "AIzaSy-test-key", provider: "https://generativelanguage.googleapis.com/v1beta/openai" }) });
+check("保存自带密钥（只回状态）", response.statusCode === 200 && response.payload().has === true && response.payload().secret === undefined, response.payload());
+const { getSecret } = await import("../lib/secrets.js");
+const storedRow = db.mb_secrets.find(row => row.name === "bbb");
+check("库里存的是密文", !!storedRow && !String(storedRow.secret).includes("AIzaSy-test-key") && (await getSecret("bbb")).secret === "AIzaSy-test-key");
+response = await call("GET", "/api/usage/me", { headers: bbbAuth });
+check("用量接口返回个人与公共空间", response.statusCode === 200 && response.payload().user.quota > 0 && response.payload().shared.quota > 0, response.payload());
+response = await call("POST", "/api/upload/sign", { headers: { ...bbbAuth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/bbb/movie.mp4", create: true, size: 100 }) });
+check("普通用户上传视频被拒绝", response.statusCode === 403, response.payload());
+response = await call("POST", "/api/upload/sign", { headers: { ...adminAuth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/shared/movie.mp4", create: true, size: 100 }) });
+check("管理员可以传视频", response.statusCode === 200, response.payload());
+
+console.log(`\n通过 ${passed} 项检查${process.exitCode ? "，存在失败" : ""}\n`);

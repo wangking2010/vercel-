@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户列表 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<script>
+  try {
+    var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
+    document.documentElement.dataset.theme = u.theme || "dark";
+    if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
+  } catch (e) {}
+</script>
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<style>
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 22px 90px; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 26px; }
+  .sec-head .num { font-family: "SimHei", sans-serif; color: var(--accent); font-size: 14px; letter-spacing: 2px; }
+  .sec-head h2 { font-family: "SimHei", sans-serif; font-size: 24px; letter-spacing: 4px; }
+  .sec-head .rule { flex: 1; height: 1px; background: var(--line); }
+  .sub { color: var(--muted); font-size: 13.5px; margin-bottom: 22px; line-height: 1.9; }
+  .u-row {
+    display: flex; align-items: center; gap: 16px;
+    padding: 16px 20px; margin-bottom: 12px;
+    background: var(--glass); border: 1px solid var(--line); border-radius: 14px;
+    transition: transform .3s, border-color .3s;
+  }
+  .u-row:hover { transform: translateX(6px); border-color: var(--accent); }
+  .avatar {
+    width: 44px; height: 44px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: "SimHei", sans-serif; font-size: 18px;
+    border: 1px solid var(--accent);
+  }
+  .u-name { font-family: "SimHei", sans-serif; font-size: 16px; letter-spacing: 1px; }
+  .u-tag {
+    display: inline-block; font-size: 11.5px; padding: 1px 9px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); margin-left: 8px;
+  }
+  .u-tag.admin { border-color: var(--accent); color: var(--accent); }
+  .u-bio { color: var(--muted); font-size: 13.5px; margin-top: 3px; }
+  .u-right { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .empty { color: var(--muted); text-align: center; padding: 50px 0; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<nav class="glass">
+  <div class="logo">※ <b>椋羽</b></div>
+  <div class="menu">
+    <a href="index.html">首页</a>
+    <a href="memory/">🧠 记忆宝</a>
+    <a href="profile.html">个人界面</a>
+  </div>
+  <div class="right">
+    <button class="icon-btn" data-theme-toggle>🌙</button>
+    <button class="icon-btn" id="btn-logout">退出</button>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="sec-head"><span class="num">USERS</span><h2>用户列表</h2><span class="rule"></span></div>
+  <div class="sub">站内的伙伴们。出于隐私考虑，这里不显示真实姓名——实名只在各自的站内身份里使用。</div>
+  <div id="user-list"><div class="empty">正在读取…</div></div>
+</main>
+
+<script src="assets/theme.js"></script>
+<script>
+MB.requireAuth().then(() => {
+  document.getElementById("btn-logout").onclick = MB.logout;
+  return MB.api("/users");
+}).then(data => {
+  const box = document.getElementById("user-list");
+  const users = data.users || [];
+  if (!users.length) { box.innerHTML = '<div class="empty">还没有其他用户。</div>'; return; }
+  box.innerHTML = "";
+  users.forEach(user => {
+    const row = document.createElement("div");
+    row.className = "u-row";
+    const avatar = document.createElement("div");
+    avatar.className = "avatar";
+    avatar.textContent = user.name.slice(0, 1).toUpperCase();
+    const main = document.createElement("div");
+    const name = document.createElement("div");
+    name.className = "u-name";
+    name.textContent = user.name;
+    if (user.name === "admin") {
+      const tag = document.createElement("span");
+      tag.className = "u-tag admin";
+      tag.textContent = "管理员";
+      name.appendChild(tag);
+    }
+    const genderTag = document.createElement("span");
+    genderTag.className = "u-tag";
+    genderTag.textContent = user.gender || "保密";
+    name.appendChild(genderTag);
+    if (user.bio) {
+      const bio = document.createElement("div");
+      bio.className = "u-bio";
+      bio.textContent = user.bio;
+      main.appendChild(name); main.appendChild(bio);
+    } else main.appendChild(name);
+    const right = document.createElement("div");
+    right.className = "u-right";
+    right.textContent = user.joined ? "加入于 " + String(user.joined).slice(0, 10) : "";
+    row.append(avatar, main, right);
+    box.appendChild(row);
+  });
+}).catch(error => {
+  document.getElementById("user-list").innerHTML = '<div class="empty">读取失败：' + error.message + "</div>";
+});
+</script>
+</body>
+</html>

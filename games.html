@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>摸鱼小游戏 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<script>
+  try {
+    var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
+    document.documentElement.dataset.theme = u.theme || "dark";
+    if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
+  } catch (e) {}
+</script>
+</head>
+<body>
+
+<nav class="glass">
+  <div class="logo">※ <b>椋羽</b></div>
+  <div class="menu">
+    <a href="index.html">首页</a>
+    <a href="games.html" style="color:var(--accent)">小游戏</a>
+    <a href="files.html">文件柜</a>
+    <a href="index.html#notes">笔记</a>
+    <a href="index.html#contact">联系</a>
+  </div>
+  <div class="right">
+    <button class="icon-btn" data-theme-toggle>🌙</button>
+    <a class="icon-btn" href="chat.html" style="text-decoration:none">AI 对话</a>
+  </div>
+</nav>
+
+<main class="wrap">
+  <header style="padding:46px 0 4px">
+    <div style="font-family:SimHei,sans-serif;color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">DANGER · 摸鱼区</div>
+    <h1 style="font-family:SimHei,sans-serif;letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">小游戏合集</h1>
+    <p style="color:var(--muted);font-size:15px;margin-top:10px;line-height:1.85">
+      从「洛谷用户主页链接详解」里整理出来的 <b id="game-count" style="color:var(--accent)">0</b> 个游戏与娱乐站，全部在新标签页打开。
+      分类只是大致归类，有的站点没那么好归类。
+    </p>
+  </header>
+
+  <input class="search" id="q" placeholder="搜索：扫雷 沙盒 florr Minecraft 模拟器…">
+
+  <section id="recent-games" class="reveal on" hidden>
+    <div class="sec-head"><h2>最近玩过</h2><span class="rule"></span><span class="more">最多保留 6 个</span></div>
+    <div id="recent-grid" class="card-grid"></div>
+  </section>
+
+  <div id="cats"></div>
+</main>
+
+<footer>用 <span class="heart">♥</span> 和一点强迫症做成 · 托管于 Vercel</footer>
+
+<script src="assets/theme.js"></script>
+<script>
+const GAMES = [
+  { cat: "本站自制", name: "1% 造物主", url: "pages/creator/index.html", desc: "文字冒险：改写现实，一点一点夺取世界" },
+  { cat: "摸鱼小游戏", name: "扫雷", url: "https://www.minesweeper.cn/", desc: "经典扫雷，左键挖格右键插旗" },
+  { cat: "摸鱼小游戏", name: "小游戏合集（hullqin）", url: "https://game.hullqin.cn/", desc: "几十个小游戏一站全有，还带 UNO" },
+  { cat: "摸鱼小游戏", name: "不涉颓的小游戏", url: "https://namerena.github.io", desc: "洛谷老哥自己做的小游戏合集" },
+  { cat: "摸鱼小游戏", name: "不涉颓的小游戏 II", url: "https://assets.codeforces.com/files/56ff21637146a30d/game.html", desc: "Codeforces 资源站上的那一个" },
+  { cat: "摸鱼小游戏", name: "沙子沙盒 Sandspiel", url: "https://sandspiel.club/", desc: "撒沙、烧火、放水，物理沙盒" },
+  { cat: "摸鱼小游戏", name: "考拉放大 KoalaToTheMax", url: "https://koalastothemax.com/", desc: "鼠标划过去，圆圈越切越小" },
+  { cat: "摸鱼小游戏", name: "是人吗（图灵测试）", url: "https://www.anyanygame.com/turing-test", desc: "判断对面是真人还是 AI" },
+  { cat: "摸鱼小游戏", name: "信任的进化", url: "https://dccxi.com/trust/", desc: "博弈论小游戏，囚徒困境可视化" },
+  { cat: "摸鱼小游戏", name: "冬日绘板", url: "https://paintboard.ayakacraft.com/", desc: "大家一起画的像素画布" },
+  { cat: "摸鱼小游戏", name: "Theresmore", url: "https://theresmoregame.g8hh.com.cn/", desc: "文字放置类，挂机也能玩" },
+  { cat: "摸鱼小游戏", name: "ruarua 挂机站", url: "https://ruarua.ru", desc: "挂机小游戏集合" },
+  { cat: "摸鱼小游戏", name: "Lessgames", url: "https://lessgames.com/", desc: "极简风格的小游戏" },
+
+  { cat: "OI 主题梗游戏", name: "OI 重开模拟器", url: "https://molmin.github.io/oi-remake-game/", desc: "从零开始的 OI 生涯" },
+  { cat: "OI 主题梗游戏", name: "OI 训练器", url: "https://seve42.github.io/OItrainer/game.html", desc: "模拟刷题训练过程" },
+  { cat: "OI 主题梗游戏", name: "OJ 维护模拟器", url: "https://chenzheaya.github.io/OnlineJudgeMaintainerSimulator/", desc: "当一次 OJ 管理员" },
+  { cat: "OI 主题梗游戏", name: "文化课模拟器", url: "https://paperzym.github.io/whk/", desc: "竞赛生的文化课日常" },
+  { cat: "OI 主题梗游戏", name: "CCF 大模拟", url: "https://joshuaurora.github.io/CCF/DZD_Simulator.html", desc: "把“大模拟”做成真游戏" },
+  { cat: "OI 主题梗游戏", name: "Ordinal Markup（抽象数学）", url: "https://patcailmemer.github.io/Ordinal-Markup/", desc: "序数增长类放置，已停更" },
+  { cat: "OI 主题梗游戏", name: "bj8z 的游戏站", url: "https://bj8z.zeabur.app/", desc: "又一个选手做的网页游戏" },
+
+  { cat: "IO 对战与联机", name: "florr.io", url: "https://florr.io/", desc: "打怪收集花瓣，越战越强" },
+  { cat: "IO 对战与联机", name: "kirka.io", url: "https://kirka.io/", desc: "方块风 FPS 网页射击" },
+  { cat: "IO 对战与联机", name: "kiomet（小蚂蚁战争）", url: "https://kiomet.com/", desc: "抢地盘实时策略" },
+  { cat: "IO 对战与联机", name: "cav2", url: "http://cav2.maougame.com", desc: "另一个 io 对战站" },
+  { cat: "IO 对战与联机", name: "Poki 小游戏平台", url: "https://poki.com/zh", desc: "上千个小游戏，中文界面" },
+  { cat: "IO 对战与联机", name: "MiniTokyo 3D 迷宫", url: "https://minitokyo3d.com/", desc: "第一人称 3D 迷宫跑图" },
+  { cat: "IO 对战与联机", name: "Chess.com", url: "https://chess.com", desc: "在线国际象棋" },
+  { cat: "IO 对战与联机", name: "童年游戏合集（CCW）", url: "https://www.ccw.site/detail/64e044e3643c702a2d97553c", desc: "别人复刻的小时候的游戏" },
+
+  { cat: "Minecraft 相关", name: "MC 网页版", url: "https://b.mc.js.cool/", desc: "浏览器里直接进服务器" },
+  { cat: "Minecraft 相关", name: "mc.smgoro.com", url: "https://mc.smgoro.com", desc: "另一个网页 MC 服" },
+  { cat: "Minecraft 相关", name: "hellomc 联机", url: "https://hellomc.rth1.xyz/ai.html", desc: "小组联机用的 MC 服务" },
+  { cat: "Minecraft 相关", name: "craft.murasame.site", url: "https://craft.murasame.site/", desc: "个人 MC 服主页" },
+
+  { cat: "游戏资料与工具", name: "原神 HoneyHunter", url: "https://gensh.honeyhunterworld.com", desc: "角色、武器、圣遗物数据" },
+  { cat: "游戏资料与工具", name: "星穹铁道 HoneyHunter", url: "https://starrail.honeyhunterworld.com", desc: "星铁数据站" },
+  { cat: "游戏资料与工具", name: "绝区零 HoneyHunter", url: "https://zzz.honeyhunterworld.com", desc: "绝区零数据站" },
+  { cat: "游戏资料与工具", name: "冰与火之舞 ADOFAI", url: "https://indienova.com/corp/adofai", desc: "节奏游戏介绍与购买页" }
+];
+
+document.getElementById("game-count").textContent = GAMES.length;
+
+const catsBox = document.getElementById("cats");
+const RECENT_KEY = "recent_games_v1";
+const gameByUrl = new Map(GAMES.map(g => [g.url, g]));
+let recentUrls = [];
+try {
+  const stored = JSON.parse(localStorage.getItem(RECENT_KEY));
+  if (Array.isArray(stored)) {
+    recentUrls = [...new Set(stored.filter(url => typeof url === "string" && gameByUrl.has(url)))].slice(0, 6);
+  }
+} catch (_) {}
+
+function rememberGame(game) {
+  if (gameByUrl.get(game.url) !== game) return;
+  recentUrls = [game.url, ...recentUrls.filter(url => url !== game.url)].slice(0, 6);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentUrls)); } catch (_) {}
+  // 等链接默认跳转完成后再更新，避免移除正在被点击的最近条目。
+  setTimeout(renderRecent, 0);
+}
+
+function gameCard(g) {
+  const a = document.createElement("a");
+  a.className = "gcard";
+  a.href = g.url;
+  const external = /^https?:\/\//.test(g.url);
+  if (external) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  const name = document.createElement("div");
+  name.className = "gname";
+  name.textContent = g.name;
+  const desc = document.createElement("div");
+  desc.className = "gdesc";
+  desc.textContent = g.desc + " · " + (external ? g.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "本站页面");
+  a.append(name, desc);
+  a.addEventListener("click", () => rememberGame(g));
+  a.addEventListener("auxclick", e => { if (e.button === 1) rememberGame(g); });
+  return a;
+}
+
+function renderRecent() {
+  const grid = document.getElementById("recent-grid");
+  grid.replaceChildren();
+  recentUrls.forEach(url => grid.appendChild(gameCard(gameByUrl.get(url))));
+  document.getElementById("recent-games").hidden = !recentUrls.length;
+}
+
+function render(keyword) {
+  const kw = (keyword || "").trim().toLowerCase();
+  const hit = GAMES.filter(g =>
+    !kw ||
+    g.name.toLowerCase().includes(kw) ||
+    g.desc.toLowerCase().includes(kw) ||
+    g.cat.toLowerCase().includes(kw) ||
+    g.url.toLowerCase().includes(kw)
+  );
+
+  catsBox.replaceChildren();
+  if (!hit.length) {
+    const empty = document.createElement("div");
+    empty.className = "panel";
+    empty.style.color = "var(--muted)";
+    empty.textContent = "没找到相关的游戏，换个词试试。";
+    catsBox.appendChild(empty);
+    return;
+  }
+
+  const order = [];
+  hit.forEach(g => { if (!order.includes(g.cat)) order.push(g.cat); });
+
+  order.forEach(cat => {
+    const items = hit.filter(g => g.cat === cat);
+    const sec = document.createElement("section");
+    sec.className = "reveal on";
+    const head = document.createElement("div");
+    head.className = "sec-head";
+    const title = document.createElement("h2");
+    title.textContent = cat;
+    const rule = document.createElement("span");
+    rule.className = "rule";
+    const count = document.createElement("span");
+    count.className = "more";
+    count.textContent = items.length + " 个";
+    head.append(title, rule, count);
+    const grid = document.createElement("div");
+    grid.className = "card-grid";
+    items.forEach(g => grid.appendChild(gameCard(g)));
+    sec.append(head, grid);
+    catsBox.appendChild(sec);
+  });
+}
+
+document.getElementById("q").addEventListener("input", e => render(e.target.value));
+renderRecent();
+render("");
+</script>
+
+</body>
+</html>

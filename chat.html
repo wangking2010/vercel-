@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 对话</title>
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<style>
+  :root[data-theme="dark"] {
+    --glass: rgba(22, 24, 30, .55);
+    --glass-strong: rgba(18, 20, 26, .78);
+    --ink: #ecebe7;
+    --muted: #a3a19a;
+    --line: rgba(255, 255, 255, .14);
+    --accent: #d4a259;
+    --accent-ink: #14100a;
+    --code-bg: rgba(255, 255, 255, .07);
+    --quote: rgba(212, 162, 89, .12);
+    --err: #e07b6a;
+    --shadow: 0 8px 32px rgba(0, 0, 0, .35);
+  }
+  :root[data-theme="light"] {
+    --glass: rgba(255, 255, 255, .55);
+    --glass-strong: rgba(255, 255, 255, .82);
+    --ink: #2c2a25;
+    --muted: #83806f;
+    --line: rgba(0, 0, 0, .13);
+    --accent: #a3691c;
+    --accent-ink: #fff8ec;
+    --code-bg: rgba(0, 0, 0, .06);
+    --quote: rgba(163, 105, 28, .1);
+    --err: #b04a3a;
+    --shadow: 0 8px 32px rgba(60, 50, 30, .18);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: "KaiTi", "楷体", "STKaiti", serif;
+    font-size: var(--fs, 16px);
+    line-height: 1.9;
+    background: #101116;
+    color: var(--ink);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ---------- 背景层 ---------- */
+  #bg {
+    position: fixed; inset: -24px; z-index: -1;
+    background-size: cover; background-position: center;
+    filter: blur(10px) brightness(var(--bg-dim, .9));
+    transform: scale(1.04);
+  }
+  :root[data-theme="dark"]  #bg { --bg-dim: .8;
+    background-image: var(--user-bg, none),
+      radial-gradient(1200px 700px at 70% -10%, #1c2030 0%, transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, #241d14 0%, transparent 55%),
+      linear-gradient(160deg, #101116, #0c0d11); }
+  :root[data-theme="light"] #bg { --bg-dim: .96;
+    background-image: var(--user-bg, none),
+      radial-gradient(1200px 700px at 70% -10%, #fdf6e8 0%, transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, #f3ede0 0%, transparent 55%),
+      linear-gradient(160deg, #f7f4ec, #efe9db); }
+
+  .glass { background: var(--glass); backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); }
+
+  /* ---------- 顶栏 ---------- */
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 22px; border-bottom: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  nav .right { display: flex; align-items: center; gap: 10px; }
+  nav .title { font-family: "SimHei", sans-serif; letter-spacing: 2px; }
+  nav .title b { color: var(--accent); }
+  nav a, .icon-btn {
+    color: var(--muted); text-decoration: none; font-size: 14px;
+    background: none; border: 1px solid var(--line); border-radius: 4px;
+    padding: 5px 13px; cursor: pointer; font-family: inherit;
+    transition: all .2s; white-space: nowrap;
+  }
+  nav a:hover, .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* ---------- 对话区 ---------- */
+  #chat {
+    flex: 1; overflow-y: auto;
+    max-width: 840px; width: 100%; margin: 0 auto;
+    padding: 26px 22px 10px;
+    scrollbar-width: none;               /* Firefox 隐藏滚动条 */
+  }
+  #chat::-webkit-scrollbar { display: none; } /* Chrome/Edge 隐藏滚动条 */
+
+  .msg { margin-bottom: 18px; display: flex; gap: 12px; align-items: flex-start; }
+  .msg.user { flex-direction: row-reverse; }
+  .msg .who {
+    flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "SimHei", sans-serif; font-size: 13px;
+    background: var(--glass); border: 1px solid var(--line); color: var(--muted);
+  }
+  .msg.ai .who { color: var(--accent); border-color: var(--accent); }
+  .bubble {
+    max-width: 82%; padding: 12px 18px;
+    border-radius: 14px; border: 1px solid var(--line);
+    background: var(--glass);
+    backdrop-filter: blur(18px) saturate(1.25);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    box-shadow: var(--shadow);
+    word-break: break-word; overflow-wrap: break-word;
+  }
+  .msg.user .bubble { background: var(--glass-strong); }
+  .bubble p { margin: 0 0 .7em; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble h3, .bubble h4 { font-family: "SimHei", sans-serif; letter-spacing: 1px; margin: .9em 0 .4em; }
+  .bubble h3 { font-size: 1.15em; color: var(--accent); }
+  .bubble h4 { font-size: 1.05em; }
+  .bubble ul, .bubble ol { margin: 0 0 .7em 1.4em; }
+  .bubble li { margin-bottom: .25em; }
+  .bubble code {
+    font-family: Consolas, monospace; font-size: .92em;
+    background: var(--code-bg); border-radius: 4px; padding: 1px 6px;
+  }
+  .bubble pre {
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 14px; overflow-x: auto; margin: 0 0 .7em;
+  }
+  .bubble pre code { background: none; padding: 0; }
+  .bubble blockquote {
+    border-left: 3px solid var(--accent); background: var(--quote);
+    padding: 6px 14px; border-radius: 0 8px 8px 0; margin: 0 0 .7em;
+  }
+  .bubble hr { border: none; border-top: 1px dashed var(--line); margin: .9em 0; }
+  .bubble .err { color: var(--err); font-size: .92em; }
+  .bubble .typing { color: var(--muted); }
+  .bubble .note {
+    color: var(--muted); font-size: .8em; margin-top: .7em;
+    border-top: 1px dashed var(--line); padding-top: .45em;
+  }
+
+  /* ---------- 输入区 ---------- */
+  #inputbar { max-width: 840px; width: 100%; margin: 0 auto; padding: 12px 22px 14px; }
+  #inputbar .inner {
+    display: flex; gap: 10px; padding: 10px;
+    border-radius: 16px; border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  /* 待发送的图片预览条 */
+  #attach { display: none; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  #attach.show { display: flex; }
+  #attach .chip {
+    position: relative; width: 62px; height: 62px; border-radius: 10px;
+    overflow: hidden; border: 1px solid var(--line); background: var(--glass);
+  }
+  #attach .chip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #attach .chip button {
+    position: absolute; top: 0; right: 0; width: 18px; height: 18px;
+    border: none; border-radius: 0 0 0 8px; cursor: pointer;
+    background: rgba(0,0,0,.62); color: #fff; font-size: 12px; line-height: 1;
+    padding: 0;
+  }
+  button.pick {
+    flex: 0 0 auto; width: 40px; height: 52px; padding: 0;
+    background: none; border: 1px solid var(--line); border-radius: 10px;
+    color: var(--muted); font-size: 17px; cursor: pointer; transition: all .2s;
+  }
+  button.pick:hover { color: var(--accent); border-color: var(--accent); }
+  /* 消息里的图片 */
+  .bubble .msg-imgs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .bubble .msg-imgs:last-child { margin-bottom: 0; }
+  .bubble .msg-imgs img {
+    max-width: 190px; max-height: 190px; border-radius: 8px;
+    border: 1px solid var(--line); display: block; cursor: zoom-in;
+  }
+  textarea {
+    flex: 1; resize: none; outline: none;
+    background: transparent; color: var(--ink);
+    border: none; font: inherit; padding: 8px 10px; height: 52px;
+  }
+  textarea::placeholder { color: var(--muted); }
+  button.primary {
+    font-family: "SimHei", sans-serif; letter-spacing: 2px;
+    background: var(--accent); color: var(--accent-ink); border: none;
+    border-radius: 10px; padding: 0 26px; cursor: pointer; transition: filter .2s;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.primary:disabled { filter: grayscale(.7) brightness(.75); cursor: not-allowed; }
+  .hint { text-align: center; color: var(--muted); font-size: 12.5px; padding-bottom: 12px; }
+
+  /* ---------- 设置弹窗 ---------- */
+  #mask {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0, 0, 0, .45); z-index: 200;
+    align-items: center; justify-content: center;
+  }
+  #mask.show { display: flex; }
+  #panel {
+    width: min(560px, 94vw); max-height: 88vh; overflow-y: auto;
+    background: var(--glass-strong);
+    backdrop-filter: blur(24px) saturate(1.3);
+    -webkit-backdrop-filter: blur(24px) saturate(1.3);
+    border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 28px; position: relative; box-shadow: var(--shadow);
+    scrollbar-width: none;
+  }
+  #panel::-webkit-scrollbar { display: none; }
+  #panel h2 { font-family: "SimHei", sans-serif; font-size: 18px; letter-spacing: 2px; margin-bottom: 4px; }
+  #panel h2.sec { margin-top: 26px; padding-top: 18px; border-top: 1px dashed var(--line); font-size: 15px; color: var(--accent); }
+  #panel .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; line-height: 1.7; }
+  #panel label { display: block; font-size: 13.5px; color: var(--muted); margin: 12px 0 5px; }
+  #panel input[type="text"], #panel input[type="password"], #panel input[type="url"] {
+    width: 100%; background: transparent; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    font: inherit; font-size: 14px; padding: 8px 12px; outline: none;
+  }
+  #panel input:focus { border-color: var(--accent); }
+  #panel .chk {
+    display: flex; align-items: flex-start; gap: 9px;
+    margin-top: 14px; font-size: 13.5px; color: var(--muted);
+    line-height: 1.6; cursor: pointer;
+  }
+  #panel .chk input { width: auto; margin-top: 3px; accent-color: var(--accent); }
+  #panel .row { display: flex; gap: 10px; margin-top: 20px; }
+  #panel .row button {
+    flex: 1; padding: 10px 0; border-radius: 8px; cursor: pointer;
+    font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 1px;
+  }
+  #btn-check { background: none; border: 1px solid var(--accent); color: var(--accent); }
+  #btn-check:disabled { border-color: var(--line); color: var(--muted); cursor: wait; }
+  #btn-save { background: var(--accent); border: none; color: var(--accent-ink); }
+  #btn-save:disabled { filter: grayscale(.7); cursor: not-allowed; }
+  #btn-close {
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    position: absolute; top: 12px; right: 16px; font-size: 22px; line-height: 1;
+  }
+
+  /* 外观控件 */
+  .app-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .app-row label { margin: 0; flex-shrink: 0; }
+  .app-row .val { color: var(--accent); font-family: "SimHei", sans-serif; min-width: 44px; text-align: right; }
+  input[type="range"] { flex: 1; accent-color: var(--accent); }
+  #bg-url { flex: 1; }
+  .bg-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .mini-btn {
+    background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px;
+    transition: all .2s;
+  }
+  .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  #check-result {
+    margin-top: 14px; padding: 10px 14px; border-radius: 8px;
+    font-size: 13.5px; display: none; white-space: pre-wrap; word-break: break-word;
+  }
+  #check-result.ok { display: block; border: 1px solid rgba(110, 170, 110, .5); background: rgba(90, 170, 90, .1); color: #9fd49f; }
+  :root[data-theme="light"] #check-result.ok { color: #3d7a3d; }
+  #check-result.bad { display: block; border: 1px solid rgba(190, 90, 80, .5); background: rgba(200, 80, 80, .1); color: #e0a0a0; }
+  :root[data-theme="light"] #check-result.bad { color: #a03a30; }
+
+  /* ---------- 记录抽屉 ---------- */
+  #drawer {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 274px; z-index: 300;
+    transform: translateX(-102%); transition: transform .28s ease;
+    border-right: 1px solid var(--line); box-shadow: var(--shadow);
+    display: flex; flex-direction: column;
+  }
+  #drawer.open { transform: none; }
+  #drawer .dr-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+    font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 2px;
+  }
+  #drawer .dr-head button {
+    background: none; border: 1px solid var(--accent); color: var(--accent);
+    border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12.5px;
+    cursor: pointer; letter-spacing: 0;
+  }
+  #session-list { flex: 1; overflow-y: auto; padding: 8px; scrollbar-width: none; }
+  #session-list::-webkit-scrollbar { display: none; }
+  .s-item {
+    padding: 9px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid transparent; position: relative; margin-bottom: 4px;
+    background: rgba(212, 162, 89, .04);
+  }
+  .s-item:hover { background: rgba(212, 162, 89, .13); }
+  .s-item.active { border-color: var(--accent); }
+  .s-item .s-title {
+    font-size: 14px; color: var(--ink); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; padding-right: 16px;
+  }
+  .s-item .s-time { font-size: 12px; color: var(--muted); }
+  .s-item .s-del {
+    position: absolute; right: 7px; top: 7px; color: var(--muted);
+    font-size: 15px; border: none; background: none; cursor: pointer;
+    opacity: 0; line-height: 1; padding: 2px;
+  }
+  .s-item:hover .s-del { opacity: 1; }
+  .s-item .s-del:hover { color: var(--err); }
+  #drawer .dr-foot { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  #drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 290; display: none; }
+  #drawer-mask.show { display: block; }
+
+  .bubble .note-bar { margin-top: .55em; display: flex; gap: 8px; flex-wrap: wrap; }
+  .note-btn {
+    background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 6px; padding: 3px 10px; font: inherit; font-size: 12.5px;
+    cursor: pointer; transition: all .2s;
+  }
+  .note-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .note-btn.done { border-color: var(--accent); color: var(--accent); cursor: default; }
+
+  @media (max-width: 640px) {
+    .bubble { max-width: 88%; }
+    #panel { padding: 20px 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+
+<nav class="glass">
+  <div class="title"><b>※</b> AI 对话</div>
+  <div class="right">
+    <button class="icon-btn" id="btn-cloud" title="账号 / 云端同步">☁ 未登录</button>
+    <button class="icon-btn" id="btn-drawer" title="历史记录">☰ 记录</button>
+    <button class="icon-btn" id="btn-theme" title="切换明暗">🌙</button>
+    <button class="icon-btn" id="gear" title="设置">⚙ 设置</button>
+    <a class="icon-btn" href="files.html" style="text-decoration:none" title="文件柜">文件</a>
+    <a href="index.html">← 主页</a>
+  </div>
+</nav>
+
+<div id="drawer-mask"></div>
+<aside id="drawer" class="glass">
+  <div class="dr-head"><span>对话记录</span><button id="btn-new">＋ 新对话</button></div>
+  <div id="session-list"></div>
+  <div class="dr-foot" id="dr-foot">记录只保存在这个浏览器里</div>
+</aside>
+
+<div id="chat"></div>
+
+<div id="inputbar">
+  <div id="attach"></div>
+  <div class="inner glass" id="composer">
+    <button class="pick" id="pick-img" type="button" title="发图片（拍题 / 传截图，最多 3 张）">📎</button>
+    <textarea id="input" placeholder="输入问题，或点 📎 拍题、传截图…（回车发送，Shift+回车换行）"></textarea>
+    <button id="send" class="primary">发送</button>
+  </div>
+  <input type="file" id="img-input" accept="image/*" multiple style="display:none">
+</div>
+<div class="hint" id="hint">流式输出 · 未配置时使用服务器默认配置</div>
+
+<!-- 设置弹窗 -->
+<div id="mask">
+  <div id="panel">
+    <button id="btn-close">×</button>
+    <h2>⚙ 设置</h2>
+
+    <h2 class="sec">外观</h2>
+    <div class="app-row">
+      <label>字号</label>
+      <input type="range" id="ui-font" min="14" max="22" step="1">
+      <span class="val" id="ui-font-val">16</span>
+    </div>
+    <div class="app-row">
+      <label>背景图</label>
+      <input type="url" id="bg-url" placeholder="粘贴图片链接（https://…）">
+    </div>
+    <div class="bg-actions">
+      <button class="mini-btn" id="bg-file-btn" type="button">📁 选本地图片</button>
+      <button class="mini-btn" id="bg-clear" type="button">✕ 恢复默认背景</button>
+      <input type="file" id="bg-file" accept="image/*" style="display:none">
+    </div>
+    <div class="sub" style="margin-top:10px">提示：本地大图片保存到浏览器可能受限，建议用图片链接；主题切换用右上角 🌙 / ☀️ 按钮。</div>
+
+    <h2 class="sec">API 配置</h2>
+    <div class="sub">API 配置保存在本浏览器（localStorage），调用时发送至本站服务端。所有 AI 请求均需站点共享口令，口令仅存在当前标签页 sessionStorage；自定义接口必须提供自己的 API Key，且仅支持 HTTPS 公网地址。</div>
+
+    <label>接口地址 Base URL（OpenAI 兼容）</label>
+    <input type="url" id="cfg-base" placeholder="https://generativelanguage.googleapis.com/v1beta/openai">
+
+    <label>API Key</label>
+    <input type="password" id="cfg-key" placeholder="粘贴你的 Key，如 AIza... / AQ....">
+
+    <label>模型名（留空 = 自动选择）</label>
+    <input type="text" id="cfg-model-input" placeholder="如 gemini-flash-latest，留空自动找">
+
+    <label class="chk"><input type="checkbox" id="cfg-fast" checked>
+      <span><b>⚡ 快速模式</b>：关闭模型的深度思考，出字快很多（Gemini 2.5 系有效）。<br>
+      关闭后模型会先"思考"30~40 秒才开始回答，回答更严谨。</span></label>
+
+    <div class="row">
+      <button id="btn-check" type="button">🔍 自动检查</button>
+      <button id="btn-save" type="button">💾 保存配置</button>
+    </div>
+    <div class="sub" style="margin-top:10px">注意：自动检查会实际发几次请求（每个候选模型 1 次），会消耗一点免费额度，配好了就别反复点。</div>
+    <div id="check-result"></div>
+  </div>
+</div>
+
+<script src="assets/cloud-config.js"></script>
+<script src="assets/cloud.js"></script>
+<script src="assets/ai-access.js"></script>
+<script>
+const UI_KEY = "ui_prefs_v1";
+const uiBg = document.getElementById("bg");
+let ui = {};
+try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (_) { ui = {}; }
+
+function applyUI() {
+  document.documentElement.dataset.theme = ui.theme || "dark";
+  document.getElementById("btn-theme").textContent = (ui.theme === "light") ? "☀️" : "🌙";
+  const fs = ui.font || 16;
+  document.body.style.setProperty("--fs", fs + "px");
+  document.getElementById("ui-font").value = fs;
+  document.getElementById("ui-font-val").textContent = fs;
+  uiBg.style.setProperty("--user-bg", ui.bg ? "url(\"" + ui.bg + "\")" : "none");
+  document.getElementById("bg-url").value = ui.bg || "";
+}
+function saveUI() {
+  try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); }
+  catch (_) { alert("背景图太大，浏览器存不下（换小图或改用图片链接）"); }
+}
+applyUI();
+
+document.getElementById("btn-theme").onclick = () => {
+  ui.theme = (ui.theme === "light") ? "dark" : "light";
+  applyUI(); saveUI();
+};
+
+document.getElementById("ui-font").addEventListener("input", e => {
+  ui.font = +e.target.value;
+  document.body.style.setProperty("--fs", ui.font + "px");
+  document.getElementById("ui-font-val").textContent = ui.font;
+});
+document.getElementById("ui-font").addEventListener("change", saveUI);
+
+document.getElementById("bg-url").addEventListener("change", e => {
+  const v = e.target.value.trim();
+  ui.bg = v || "";
+  applyUI(); saveUI();
+});
+document.getElementById("bg-clear").onclick = () => { ui.bg = ""; applyUI(); saveUI(); };
+document.getElementById("bg-file-btn").onclick = () => document.getElementById("bg-file").click();
+document.getElementById("bg-file").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (f.size > 3 * 1024 * 1024) alert("图片超过 3MB，浏览器可能存不下，建议压缩后再选或改用图片链接");
+  const r = new FileReader();
+  r.onload = () => { ui.bg = r.result; applyUI(); saveUI(); };
+  r.readAsDataURL(f);
+});
+
+/* ================= API 配置 ================= */
+const CFG_KEY = "ai_config_v1";
+function loadCfg() {
+  try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; }
+  catch (_) { return {}; }
+}
+function getCfg() {
+  // 三个框都可以留空：留空 = 用服务器默认（Vercel 环境变量里的 Key / Google 官方地址 / 自动选模型）
+  return {
+    base_url: document.getElementById("cfg-base").value.trim(),
+    api_key:  document.getElementById("cfg-key").value.trim(),
+    model:    document.getElementById("cfg-model-input").value.trim(),
+    fast:     document.getElementById("cfg-fast").checked
+  };
+}
+function applyCfgToForm(c) {
+  document.getElementById("cfg-base").value = c.base_url || "";
+  document.getElementById("cfg-key").value = c.api_key || "";
+  document.getElementById("cfg-model-input").value = c.model || "";
+  document.getElementById("cfg-fast").checked = c.fast !== false;
+}
+applyCfgToForm(loadCfg());
+
+const hint = document.getElementById("hint");
+function refreshHint() {
+  const c = loadCfg();
+  hint.textContent = c.api_key
+    ? "流式输出 · 使用你自己的配置（保存于本浏览器）"
+    : "流式输出 · 需站点口令；服务器配置启用后可留空使用默认 Key";
+}
+refreshHint();
+
+const mask = document.getElementById("mask");
+document.getElementById("gear").onclick = () => mask.classList.add("show");
+document.getElementById("btn-close").onclick = () => mask.classList.remove("show");
+mask.addEventListener("click", e => { if (e.target === mask) mask.classList.remove("show"); });
+
+document.getElementById("btn-save").onclick = () => {
+  localStorage.setItem(CFG_KEY, JSON.stringify(getCfg()));
+  refreshHint();
+  showResult(true, "配置已保存到本浏览器。");
+  setTimeout(() => mask.classList.remove("show"), 900);
+};
+
+document.getElementById("btn-check").onclick = async () => {
+  const btn = document.getElementById("btn-check");
+  const c = getCfg();
+  btn.disabled = true;
+  showResult(true, "检查中：正在连接接口、逐个验证可用模型…");
+  try {
+    const r = await SiteAI.fetch("/api/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: c })
+    });
+    const j = await r.json();
+    if (j.ok) {
+      let msg = "✅ 检查通过！\n可用模型：" + j.model + "\n服务端回复：" + (j.reply || "(空)");
+      if (j.models && j.models.length) {
+        msg += "\n你的 Key 共能访问 " + j.models.length + " 个模型，常用的有：\n" + j.models.slice(0, 8).join("\n");
+      }
+      showResult(true, msg);
+      document.getElementById("cfg-model-input").value = j.model;
+    } else {
+      let msg = "❌ 检查失败：" + (j.error || "未知错误");
+      if (j.models && j.models.length) msg += "\n你的 Key 能访问的模型：\n" + j.models.slice(0, 10).join("\n");
+      showResult(false, msg);
+    }
+  } catch (e) {
+    showResult(false, "❌ 请求失败：" + e.message + "（请确认已重新部署，且网址正确）");
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+function showResult(ok, text) {
+  const el = document.getElementById("check-result");
+  el.className = ok ? "ok" : "bad";
+  el.textContent = text;
+}
+
+/* ================= 轻量 Markdown 渲染 ================= */
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function inline(s) {
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  s = s.replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
+  return s;
+}
+function md(src) {
+  const lines = escapeHtml(String(src)).split(/\r?\n/);
+  let out = "", para = [], list = null, inCode = false, code = [];
+
+  const flushPara = () => {
+    if (para.length) { out += "<p>" + inline(para.join("<br>")) + "</p>"; para = []; }
+  };
+  const flushList = () => {
+    if (list) { out += "</" + list + ">"; list = null; }
+  };
+
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+
+    if (/^```/.test(line.trim())) {
+      flushPara(); flushList();
+      if (inCode) { out += "<pre><code>" + code.join("\n") + "</code></pre>"; code = []; inCode = false; }
+      else { inCode = true; }
+      continue;
+    }
+    if (inCode) { code.push(line); continue; }
+
+    if (!line.trim()) { flushPara(); flushList(); continue; }
+
+    let m;
+    if ((m = line.match(/^#{1,6}\s+(.*)/))) {
+      flushPara(); flushList();
+      out += "<h3>" + inline(m[1]) + "</h3>";
+      continue;
+    }
+    if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
+      flushPara(); flushList();
+      out += "<hr>";
+      continue;
+    }
+    if ((m = line.match(/^&gt;\s?(.*)/))) {
+      flushPara(); flushList();
+      out += "<blockquote>" + inline(m[1]) + "</blockquote>";
+      continue;
+    }
+    if ((m = line.match(/^[-*+]\s+(.*)/))) {
+      flushPara();
+      if (list !== "ul") { flushList(); out += "<ul>"; list = "ul"; }
+      out += "<li>" + inline(m[1]) + "</li>";
+      continue;
+    }
+    if ((m = line.match(/^\d+[.、)]\s+(.*)/))) {
+      flushPara();
+      if (list !== "ol") { flushList(); out += "<ol>"; list = "ol"; }
+      out += "<li>" + inline(m[1]) + "</li>";
+      continue;
+    }
+    flushList();
+    para.push(line.trim());
+  }
+  if (inCode && code.length) out += "<pre><code>" + code.join("\n") + "</code></pre>";
+  flushPara(); flushList();
+  return out;
+}
+
+/* ================= 聊天 ================= */
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+
+/* ================= 图片（拍题 / 截图） ================= */
+const pickBtn = document.getElementById("pick-img");
+const imgInput = document.getElementById("img-input");
+const attachBox = document.getElementById("attach");
+const MAX_IMGS = 3;
+const MAX_EDGE = 1400;                 // 长边压到 1400px，文字题足够看清
+const TARGET_BYTES = 700 * 1024;       // 单张压到 700KB 以内（Vercel 请求体只给 4.5MB，3 张也要留余量）
+let pending = [];                      // 待发送的图片 [{url}]
+
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("这张图读不出来")); };
+    im.src = u;
+  });
+}
+
+/* 手机原图动辄 4~8MB，必须先在浏览器里压小，否则传到 Vercel 直接被拒 */
+async function compress(file) {
+  const img = await loadImage(file);
+  let edge = MAX_EDGE, q = 0.82, dataUrl = "";
+  for (let i = 0; i < 3; i++) {
+    const scale = Math.min(1, edge / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff";                 // PNG 透明底转 JPEG 会变黑，先铺白
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    dataUrl = cv.toDataURL("image/jpeg", q);
+    if (dataUrl.length * 0.75 <= TARGET_BYTES) break;
+    q -= 0.14; edge = Math.round(edge * 0.78);
+  }
+  return dataUrl;
+}
+
+function renderAttach() {
+  attachBox.innerHTML = "";
+  attachBox.classList.toggle("show", pending.length > 0);
+  pending.forEach((p, i) => {
+    const chip = document.createElement("div");
+    chip.className = "chip";
+    const im = document.createElement("img");
+    im.src = p.url;
+    const x = document.createElement("button");
+    x.type = "button"; x.textContent = "×"; x.title = "移除";
+    x.onclick = () => { pending.splice(i, 1); renderAttach(); };
+    chip.appendChild(im); chip.appendChild(x);
+    attachBox.appendChild(chip);
+  });
+}
+
+async function addFiles(files) {
+  for (const f of files) {
+    if (!/^image\//.test(f.type)) continue;
+    if (pending.length >= MAX_IMGS) { alert("一次最多发 " + MAX_IMGS + " 张图。"); break; }
+    try {
+      pending.push({ url: await compress(f) });
+      renderAttach();
+    } catch (e) {
+      alert("「" + f.name + "」处理失败：" + e.message);
+    }
+  }
+}
+
+pickBtn.onclick = () => imgInput.click();
+imgInput.onchange = e => {
+  const files = [...e.target.files];
+  imgInput.value = "";
+  addFiles(files);
+};
+
+/* 支持直接 Ctrl+V 粘贴截图 */
+input.addEventListener("paste", e => {
+  const items = [...(e.clipboardData?.items || [])].filter(it => it.type.startsWith("image/"));
+  if (!items.length) return;
+  e.preventDefault();
+  const files = items.map(it => it.getAsFile()).filter(Boolean);
+  addFiles(files);
+});
+
+/* 图片只留在内存里，存 localStorage/云端时替换成文字，否则 5MB 配额一下就满了 */
+function stripImgs(content) {
+  if (!Array.isArray(content)) return content;
+  const text = content.filter(p => p.type === "text").map(p => p.text).join("\n").trim();
+  return (text || "[图片]") + "（图片未保存）";
+}
+
+/* 组请求用的 messages：
+   ① 历史里的图片不再重发，只留文字（每轮重发图片会让 token 成倍涨）
+   ② 按字符预算从最新往回装，约 6000 字符为界，避免长对话越聊越贵 */
+function buildMessages() {
+  const budget = 10000;   // 约 5000 汉字：够连着问四五轮，又不至于每轮都重发一大段
+  const out = [];
+  let used = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    const isLast = i === history.length - 1;
+    let content = m.content;
+    if (Array.isArray(content)) {
+      const text = content.filter(p => p.type === "text").map(p => p.text).join("\n").trim();
+      content = isLast ? content : ((text || "[图片]") + "（此前的图片已省略）");
+    }
+    const size = Array.isArray(content) ? 800 : String(content).length;
+    if (used + size > budget && out.length >= 2) break;
+    used += size;
+    out.unshift({ role: m.role, content });
+  }
+  while (out.length && out[0].role !== "user") out.shift();   // 开头必须是用户消息
+  return out;
+}
+
+let history = [];
+
+/* ================= 会话持久化 ================= */
+const S_KEY = "ai_sessions_v1";
+const N_KEY = "notes_v1";
+let sessions = [];
+let activeId = null;
+
+function nowISO() { return new Date().toISOString(); }
+function store(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); return true; }
+  catch (e) { console.warn("保存失败", e); return false; }
+}
+function loadSessions() {
+  try { return JSON.parse(localStorage.getItem(S_KEY)) || []; } catch (_) { return []; }
+}
+function activeSession() { return sessions.find(s => s.id === activeId) || null; }
+
+function ensureSession(firstText) {
+  let s = activeSession();
+  if (!s) {
+    s = { id: String(Date.now()), title: "新对话", time: nowISO(), messages: [] };
+    sessions.unshift(s); activeId = s.id;
+  }
+  if (firstText && (!s.title || s.title === "新对话")) s.title = firstText.slice(0, 24);
+  return s;
+}
+function persist() {
+  const s = activeSession();
+  if (!s) return;
+  // 存盘前把图片换成文字占位：base64 图片体积太大，塞进 localStorage 会直接爆配额
+  s.messages = history.map(m => ({ role: m.role, content: stripImgs(m.content) }));
+  s.time = nowISO();
+  sessions = [s, ...sessions.filter(x => x.id !== s.id)];
+  if (sessions.length > 60) sessions.length = 60;
+  store(S_KEY, sessions);
+  renderSessions();
+
+  // 登录了就顺手同步到云端（失败不打断聊天）
+  if (cloudOn() && s.messages.length) {
+    Cloud.chatSave(s.remoteId || null, s.title, s.messages)
+      .then(rid => {
+        if (rid && rid !== s.remoteId) { s.remoteId = rid; store(S_KEY, sessions); }
+      })
+      .catch(e => console.warn("云端同步失败", e));
+  }
+}
+function fmtTime(iso) {
+  const d = new Date(iso), n = new Date();
+  const pad = x => String(x).padStart(2, "0");
+  const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+  if (d.toDateString() === n.toDateString()) return "今天 " + hm;
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
+}
+function renderSessions() {
+  const box = document.getElementById("session-list");
+  box.innerHTML = "";
+  if (!sessions.length) {
+    box.innerHTML = '<div class="s-item"><div class="s-title" style="color:var(--muted)">还没有记录</div></div>';
+    return;
+  }
+  sessions.forEach(s => {
+    const div = document.createElement("div");
+    div.className = "s-item" + (s.id === activeId ? " active" : "");
+    div.innerHTML = '<div class="s-title"></div><div class="s-time"></div><button class="s-del" title="删除">×</button>';
+    div.querySelector(".s-title").textContent = s.title || "新对话";
+    div.querySelector(".s-time").textContent = fmtTime(s.time) + " · " + (s.messages || []).length + " 条";
+    div.onclick = e => { if (e.target.classList.contains("s-del")) return; openSession(s.id); };
+    div.querySelector(".s-del").onclick = e => { e.stopPropagation(); delSession(s.id); };
+    box.appendChild(div);
+  });
+}
+function openSession(id) {
+  activeId = id;
+  const s = activeSession();
+  if (!s) return;
+  chat.innerHTML = "";
+  history = (s.messages || []).slice();
+  history.forEach(m => {
+    if (m.role === "user") addMsg("user", stripImgs(m.content));
+    else {
+      const b = addMsg("ai", stripImgs(m.content));
+      addNoteBar(b, stripImgs(m.content));
+    }
+  });
+  renderSessions();
+  closeDrawer();
+}
+function delSession(id) {
+  const doomed = sessions.find(s => s.id === id);
+  if (doomed && doomed.remoteId && cloudOn()) {
+    Cloud.chatDel(doomed.remoteId).catch(e => console.warn(e));
+  }
+  sessions = sessions.filter(s => s.id !== id);
+  store(S_KEY, sessions);
+  if (activeId === id) {
+    activeId = sessions[0] ? sessions[0].id : null;
+    if (activeId) openSession(activeId);
+    else { chat.innerHTML = ""; history = []; }
+  }
+  renderSessions();
+}
+function newSession() {
+  const s = { id: String(Date.now()), title: "新对话", time: nowISO(), messages: [] };
+  sessions.unshift(s); activeId = s.id;
+  store(S_KEY, sessions);
+  chat.innerHTML = ""; history = [];
+  renderSessions(); closeDrawer(); input.focus();
+}
+
+/* 存为笔记：登录了就存云端，没登录存本地 */
+const cloudOn = () => !!(window.Cloud && Cloud.enabled && Cloud.user());
+
+async function saveNote(content) {
+  const firstLine = (content.split("\n").find(l => l.trim()) || "AI 回答")
+    .replace(/[#*`>\-]/g, "").trim();
+  const title = firstLine.slice(0, 40) || "AI 回答";
+
+  // 先存本地（离线也能看）
+  let notes = [];
+  try { notes = JSON.parse(localStorage.getItem(N_KEY)) || []; } catch (_) {}
+  notes.unshift({ id: String(Date.now()), title, content, time: nowISO() });
+  if (!store(N_KEY, notes)) console.warn("本地笔记存不下了");
+
+  // 登录了再传云端
+  if (cloudOn()) {
+    await Cloud.noteAdd(title, content);
+    return "cloud";
+  }
+  return "local";
+}
+
+function addNoteBar(bubble, content) {
+  const bar = document.createElement("div");
+  bar.className = "note-bar";
+  const btn = document.createElement("button");
+  btn.className = "note-btn";
+  btn.type = "button";
+  btn.textContent = "★ 存为笔记";
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const where = cloudOn() ? "云端" : "本地";
+    btn.textContent = "保存到" + where + "…";
+    try {
+      await saveNote(content);
+      btn.textContent = "✓ 已存入" + where + "笔记，去主页「笔记」查看";
+      btn.classList.add("done");
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "★ 存为笔记";
+      alert("存到云端失败：" + e.message + "\n（可能没登录，或断网了）");
+    }
+  };
+  bar.appendChild(btn);
+  bubble.appendChild(bar);
+}
+
+/* 云端：登录状态与对话记录 */
+async function loadCloudSessions() {
+  const btnCloud = document.getElementById("btn-cloud");
+  const foot = document.getElementById("dr-foot");
+  if (!cloudOn()) {
+    btnCloud.textContent = "☁ 未登录";
+    foot.textContent = "记录只保存在这个浏览器里（登录后可云端同步）";
+    return;
+  }
+  const p = await Cloud.profile().catch(() => null);
+  btnCloud.textContent = "☁ " + (p ? p.username : "已登录");
+  foot.textContent = "云端同步已开启，换设备登录也能看到";
+  try {
+    const rows = await Cloud.chatsList();
+    const local = loadSessions();
+    const cloud = rows.map(r => ({
+      id: "c-" + r.id, remoteId: r.id,
+      title: r.title || "新对话", time: r.updated_at, messages: r.messages || []
+    }));
+    const extra = local.filter(s => !s.remoteId && !cloud.some(c => c.id === s.id));
+    sessions = cloud.concat(extra);
+    store(S_KEY, sessions);
+    if (!activeId && sessions[0]) { activeId = sessions[0].id; openSession(activeId); }
+    else renderSessions();
+  } catch (e) { console.warn("云端对话读取失败", e); }
+}
+
+document.getElementById("btn-cloud").onclick = async () => {
+  if (cloudOn()) {
+    if (!confirm("退出登录？本地记录还在，只是不再同步到云端。")) return;
+    await Cloud.signOut();
+    document.getElementById("btn-cloud").textContent = "☁ 未登录";
+    document.getElementById("dr-foot").textContent = "记录只保存在这个浏览器里（登录后可云端同步）";
+  } else {
+    location.href = "index.html";
+  }
+};
+
+/* 抽屉交互 */
+const drawer = document.getElementById("drawer");
+const drawerMask = document.getElementById("drawer-mask");
+function openDrawer() { drawer.classList.add("open"); drawerMask.classList.add("show"); }
+function closeDrawer() { drawer.classList.remove("open"); drawerMask.classList.remove("show"); }
+document.getElementById("btn-drawer").onclick = openDrawer;
+document.getElementById("btn-new").onclick = newSession;
+drawerMask.onclick = closeDrawer;
+
+function addMsg(role, text, imgs) {
+  const div = document.createElement("div");
+  div.className = "msg " + (role === "user" ? "user" : "ai");
+  div.innerHTML = '<div class="who">' + (role === "user" ? "我" : "AI") + '</div><div class="bubble"></div>';
+  const bubble = div.querySelector(".bubble");
+
+  if (imgs && imgs.length) {
+    const box = document.createElement("div");
+    box.className = "msg-imgs";
+    imgs.forEach(u => {
+      const im = document.createElement("img");
+      im.src = u;
+      im.alt = "图片";
+      // 直接 open(dataURL) 会被浏览器拦（不允许顶层导航到 data:），改在新窗口里写图
+      im.onclick = () => {
+        const w = window.open("", "_blank");
+        if (w) w.document.write('<title>查看原图</title><body style="margin:0;background:#111"><img src="' + u + '" style="max-width:100%;display:block;margin:0 auto"></body>');
+      };
+      box.appendChild(im);
+    });
+    bubble.appendChild(box);
+  }
+
+  if (role === "user") {
+    if (text) {
+      const t = document.createElement("div");
+      t.style.whiteSpace = "pre-wrap";
+      t.textContent = text;
+      bubble.appendChild(t);
+    }
+  } else {
+    bubble.innerHTML = md(text);
+  }
+
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return bubble;
+}
+
+async function send() {
+  const q = input.value.trim();
+  if (!q && !pending.length) return;
+  input.value = "";
+  sendBtn.disabled = true;
+
+  // 取出待发送的图片（发完即清空，避免下一条消息重复带上）
+  const imgs = pending.slice();
+  pending = [];
+  renderAttach();
+
+  addMsg("user", q, imgs.map(i => i.url));
+
+  // 有图时按 OpenAI 多模态格式发：text + image_url(data:base64)
+  const content = imgs.length
+    ? [
+        { type: "text", text: q || "请看看这张图并回答。" },
+        ...imgs.map(i => ({ type: "image_url", image_url: { url: i.url } }))
+      ]
+    : q;
+
+  history.push({ role: "user", content });
+  ensureSession(q || "图片提问");
+  persist();
+
+  const bubble = addMsg("ai", "");
+  bubble.innerHTML = '<span class="typing">正在连接…</span>';
+  let answer = "";
+  let waited = 0;
+  const ticker = setInterval(() => {
+    waited++;
+    if (!answer) {
+      bubble.innerHTML = '<span class="typing">' +
+        (waited < 3 ? "正在连接…" :
+          "模型正在生成，已等待 " + waited + " 秒…" + (waited >= 8 ? "（可在 ⚙ 设置里开启「快速模式」）" : "")) +
+        '</span>';
+    }
+  }, 1000);
+
+  const ctrl = new AbortController();
+  const killer = setTimeout(() => ctrl.abort(), 90000);
+
+  try {
+    const payload = { messages: buildMessages() };
+    payload.config = getCfg(); // 空值由服务端回退到环境变量；fast 也要带上
+
+    const res = await SiteAI.fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal
+    });
+
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(t || ("HTTP " + res.status));
+    }
+    const attempts = +(res.headers.get("X-Attempts") || 1);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split("\n\n");
+      buf = parts.pop();
+      for (const part of parts) {
+        const line = part.trim();
+        if (!line.startsWith("data:")) continue;
+        const p2 = line.slice(5).trim();
+        if (p2 === "[DONE]") continue;
+        try {
+          const j = JSON.parse(p2);
+          const delta = j.choices?.[0]?.delta?.content || "";
+          if (delta) {
+            answer += delta;
+            bubble.innerHTML = md(answer);   // 流式过程中实时渲染 Markdown
+            chat.scrollTop = chat.scrollHeight;
+          }
+        } catch (_) {}
+      }
+    }
+    if (answer) {
+      history.push({ role: "assistant", content: answer });
+      persist();
+      addNoteBar(bubble, answer);
+      if (attempts > 1) {
+        bubble.insertAdjacentHTML("beforeend",
+          '<div class="note">本次为了拿到回答向上游请求了 ' + attempts + ' 次（前面的模型不可用，已自动跳过）</div>');
+      }
+    } else {
+      bubble.innerHTML = '<span class="err">模型没有返回内容（可能过载或额度用尽），稍后再试一次。</span>';
+    }
+  } catch (e) {
+    bubble.innerHTML = '<span class="err">' + (e.name === "AbortError"
+      ? "等了 90 秒仍无响应，已中断。可能是模型过载；稍后重试，或在 ⚙ 设置里确认「快速模式」已勾选。"
+      : "出错了：" + escapeHtml(e.message)) + '</span>';
+  } finally {
+    clearInterval(ticker);
+    clearTimeout(killer);
+    sendBtn.disabled = false;
+    input.focus();
+  }
+}
+
+document.getElementById("composer").addEventListener("submit", e => e.preventDefault());
+sendBtn.addEventListener("click", send);
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+/* ================= 启动：恢复上次对话 ================= */
+sessions = loadSessions();
+if (sessions.length) {
+  activeId = sessions[0].id;
+  openSession(activeId);
+} else {
+  renderSessions();
+}
+input.focus();
+
+/* 登录了就拉取云端记录（覆盖/补充本地） */
+loadCloudSessions();
+</script>
+
+</body>
+</html>
