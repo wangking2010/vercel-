@@ -111,9 +111,8 @@ async function call(handler, method, path, token, body, headers = {}) {
   const res = new Writable({ write(chunk, _, done) { chunks.push(Buffer.from(chunk)); done(); } });
   res.statusCode = 200; res.headers = {}; res.setHeader = (k,v) => { res.headers[k.toLowerCase()] = v; };
   const url = new URL(path, "http://site.test");
-  // 模拟 Vercel 真实挂载：保留 "mb" 片段（handler 内部会剥掉）
-  const route = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
-  await handler({ method, url: url.pathname+url.search, query: { route }, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body) }, res);
+  // 模拟 Vercel 真实运行时：不填充 query.route，路由只能从 URL 路径解析
+  await handler({ method, url: url.pathname+url.search, query: {}, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body) }, res);
   res.bytes = Buffer.concat(chunks); try { res.data = JSON.parse(res.bytes); } catch { res.data = res.bytes.toString(); }
   return res;
 }

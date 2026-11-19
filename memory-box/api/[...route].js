@@ -1008,11 +1008,19 @@ export default async function handler(req, res) {
     return fail(res, 500, "服务器尚未配置 SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
   }
   const url = new URL(req.url, "http://localhost");
-  const segments = [].concat(req.query.route || []);
-  // 挂载在 /api/mb/* 时 Vercel 的 catch-all 会带上 "mb" 片段，这里剥掉，
-  // 使 /api/mb/session 与 /api/session 走同一套分支；其余片段原样补回前缀
-  if (segments[0] === "mb") segments.shift();
-  const route = "/api/" + segments.join("/");
+  // 路由以实际请求路径为准：部分运行时不填充 req.query.route，
+  // 之前依赖它会导致 route 恒为空，所有请求落入管理员兜底。
+  // 统一把 /api/mb/xxx 归一化成 /api/xxx；query.route 仅作兼容回退。
+  let route = url.pathname.replace(/\/+$/, "") || "/";
+  if (route === "/api/mb" || route.startsWith("/api/mb/")) {
+    route = route.slice("/api/mb".length) || "/";
+    route = "/api" + (route === "/" ? "" : route);
+  }
+  if (!route.startsWith("/api")) {
+    const segments = [].concat(req.query?.route || []).filter(Boolean);
+    if (segments[0] === "mb") segments.shift();
+    route = "/api" + (segments.length ? "/" + segments.join("/") : "");
+  }
 
   try {
     await boot();

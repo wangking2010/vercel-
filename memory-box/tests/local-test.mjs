@@ -18,15 +18,16 @@ installFakeSupabase();
 /* ---------------- 请求 / 响应假对象 ---------------- */
 
 function makeReq(method, path, { headers = {}, body } = {}) {
-  const url = new URL("http://site.test" + path);
-  const route = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+  // 生产环境挂载在 /api/mb/*，这里把 /api/xxx 改写成 /api/mb/xxx，与线上一致
+  const mounted = path.startsWith("/api/mb") ? path : path.replace(/^\/api\//, "/api/mb/");
+  const url = new URL("http://site.test" + mounted);
   const buffer = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body);
   const request = {
     method,
     url: url.pathname + url.search,
     headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
-    // 模拟 Vercel 真实挂载 /api/mb/*：catch-all 片段带 "mb" 前缀
-    query: { route: ["mb", ...route] },
+    // 模拟 Vercel 真实运行时：不填充 query.route，路由只能从 URL 路径解析
+    query: {},
     body: buffer
   };
   if (buffer) {
