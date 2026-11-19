@@ -534,7 +534,7 @@ async function handleGet(req, res, url, route) {
     return data ? json(res, data) : fail(res, 403, "无权管理权限");
   }
 
-  if (!id || !id.admin) return fail(res, 403, "需要管理员权限");
+  if (!id || !id.admin) return fail(res, 403, `需要管理员权限 [route=${route}]`);
 
   if (route === "/api/admin/status") {
     const { media, registration } = await flags();
