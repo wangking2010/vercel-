@@ -1009,7 +1009,9 @@ export default async function handler(req, res) {
   }
   const url = new URL(req.url, "http://localhost");
   const segments = [].concat(req.query.route || []);
-  // Vercel 的 catch-all 只给出 /api 之后的片段，这里补回前缀
+  // 挂载在 /api/mb/* 时 Vercel 的 catch-all 会带上 "mb" 片段，这里剥掉，
+  // 使 /api/mb/session 与 /api/session 走同一套分支；其余片段原样补回前缀
+  if (segments[0] === "mb") segments.shift();
   const route = "/api/" + segments.join("/");
 
   try {

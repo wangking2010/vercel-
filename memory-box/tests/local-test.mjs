@@ -25,7 +25,8 @@ function makeReq(method, path, { headers = {}, body } = {}) {
     method,
     url: url.pathname + url.search,
     headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
-    query: { route },
+    // 模拟 Vercel 真实挂载 /api/mb/*：catch-all 片段带 "mb" 前缀
+    query: { route: ["mb", ...route] },
     body: buffer
   };
   if (buffer) {
