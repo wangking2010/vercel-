@@ -1016,6 +1016,10 @@ export default async function handler(req, res) {
     route = route.slice("/api/mb".length) || "/";
     route = "/api" + (route === "/" ? "" : route);
   }
+  // 两级路径（/api/mb/chat/summary 等）在 Vercel 边缘不会被 catch-all 匹配，
+  // 由 vercel.json 的 rewrite 改写到 /api/mb/deep?__p=chat/summary，这里还原。
+  const sub = url.searchParams.get("__p");
+  if (sub && /^[a-z0-9_-]+(?:\/[a-z0-9_-]+){0,2}$/i.test(sub)) route = "/api/" + sub;
   if (!route.startsWith("/api")) {
     const segments = [].concat(req.query?.route || []).filter(Boolean);
     if (segments[0] === "mb") segments.shift();
