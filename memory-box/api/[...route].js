@@ -11,6 +11,7 @@ import * as auth from "../lib/auth.js";
 import * as acl from "../lib/acl.js";
 import * as files from "../lib/files.js";
 import * as chat from "../lib/chat.js";
+import sbsession from "../lib/sbsession.js";
 import * as logs from "../lib/logs.js";
 import * as secrets from "../lib/secrets.js";
 import { SECTIONS as SITE_SECTIONS, CHANGELOG as SITE_CHANGELOG } from "../content/site.js";
@@ -1027,6 +1028,7 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (route === "/api/sbsession") return await sbsession(req, res);
     await boot();
 
     if (route === "/api/file") {

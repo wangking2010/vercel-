@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { identity } from "../../memory-box/lib/auth.js";
@@ -14,20 +13,11 @@ function fail(status, message) {
   throw error;
 }
 
+/** 只认记忆宝登录态：不再有站点口令这一层。 */
 async function authorize(req) {
-  const expected = (process.env.SITE_TOKEN || "").trim();
-  const supplied = req.headers?.["x-site-token"];
-  const sameToken =
-    !!expected && typeof supplied === "string" && supplied.length <= 4096 &&
-    timingSafeEqual(createHash("sha256").update(supplied).digest(), createHash("sha256").update(expected).digest());
-  if (sameToken) return;
-  // 没有口令时不再拦人：直接用记忆宝的登录态鉴权，登录过的账号即可使用。
-  if (expected === "" || req.headers?.authorization) {
-    const user = await identity(req).catch(() => null);
-    if (user) return;
-    fail(401, expected === "" ? "请先用记忆宝账号登录后再使用 AI。" : "站点口令缺失或错误，请重新输入站点口令。");
-  }
-  fail(401, "站点口令缺失或错误，请重新输入站点口令。");
+  const user = await identity(req).catch(() => null);
+  if (user) return user;
+  fail(401, "请先用记忆宝账号登录后再使用 AI。");
 }
 
 function readBody(req) {

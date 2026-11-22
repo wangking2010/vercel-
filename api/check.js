@@ -1,6 +1,6 @@
 // Vercel Serverless Function: POST /api/check
 // 配置体检：验证 API Key / 接口地址 / 模型名，返回可用模型列表
-// 请求体: { config: { api_key, base_url, model } }；所有请求均需 x-site-token。
+// 请求体: { config: { api_key, base_url, model } }；所有请求均需记忆宝登录态。
 
 import { prepareAccess, aiFetch } from "./_lib/access.js";
 const BAD_WORDS = /image|audio|video|embedding|tts|live|thinking|aqa|learnlm|gemma/i;

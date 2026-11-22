@@ -145,51 +145,78 @@ window.Cloud = (function () {
     });
   }
 
-  /* ---------------- 账号 ---------------- */
+  /* ---------------- 账号：全站唯一账号是记忆宝账号 ----------------
+     登录走 /api/mb/login，成功后由服务端桥接一个 Supabase 会话，
+     笔记 / 对话 / 留言 / 文件柜这些老数据仍然按原来的权限读写。 */
+  function mbToken() {
+    try { return (window.MB && window.MB.token && window.MB.token()) || localStorage.getItem("mb_token") || ""; } catch (_) { return ""; }
+  }
+
+  async function link() {
+    const token = mbToken();
+    if (!token) { session = null; profileCache = null; saveSession(); return null; }
+    const response = await fetch("/api/mb/sbsession", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      redirect: "error"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) throw new Error(data.error || "登录状态同步失败，请重新登录");
+    return adopt(data);
+  }
+
+  let readyPromise = null;
+  /** 页面可以用 await Cloud.ready() 等到会话就绪再判断登录 */
+  function ready() {
+    if (!readyPromise) {
+      // 每次都按当前记忆宝账号重新对齐，避免残留别人或过期的会话
+      readyPromise = (mbToken() ? link() : Promise.resolve(null)).catch(() => null);
+    }
+    return readyPromise;
+  }
+
   async function signUp(username, password) {
+    if (!window.MB) throw new Error("账号组件未加载，请刷新页面");
     if (!/^[a-zA-Z0-9_-]{2,20}$/.test(username))
       throw new Error("用户名只能用 2–20 位字母、数字、下划线");
     if (String(password).length < 6) throw new Error("密码至少 6 位");
-    const d = await raw("/auth/v1/signup", {
-      method: "POST",
-      body: JSON.stringify({ email: toEmail(username), password, data: { username } })
-    });
-    if (!d || !d.access_token) {
-      throw new Error("注册成功，但项目开启了邮箱验证。请在 Supabase 关闭 “Confirm email” 后再试。");
-    }
-    adopt(d);
-    return d.user;
+    await window.MB.api("/register", { method: "POST", json: { name: String(username).toLowerCase(), password } });
+    return signIn(username, password);
   }
 
   async function signIn(identifier, password) {
-    const d = await raw("/auth/v1/token?grant_type=password", {
+    if (!window.MB) throw new Error("账号组件未加载，请刷新页面");
+    const data = await window.MB.api("/login", {
       method: "POST",
-      body: JSON.stringify({ email: toEmail(identifier), password })
+      json: { name: String(identifier || "").trim().toLowerCase(), password, device: navigator.userAgent.slice(0, 64) }
     });
-    adopt(d);
-    return d.user;
+    window.MB.saveLogin(data);
+    profileCache = null;
+    session = null;
+    try { localStorage.removeItem(SESS_KEY); } catch (_) {}
+    readyPromise = null;
+    const linked = await link();
+    return linked ? session.user : null;
   }
 
   async function signOut() {
+    try { if (window.MB && window.MB.token()) await window.MB.api("/logout", { method: "POST" }); } catch (_) {}
     try {
-      if (session) {
-        await raw("/auth/v1/logout", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + session.access_token }
-        });
-      }
+      localStorage.removeItem("mb_token");
+      localStorage.removeItem("mb_user");
     } catch (_) {}
-    session = null; profileCache = null; saveSession();
+    session = null; profileCache = null; readyPromise = null; saveSession();
   }
 
   function user() { return session ? session.user : null; }
   function userId() { const u = user(); return u ? u.id : null; }
 
   async function profile() {
-    if (!userId()) return null;
     if (profileCache) return profileCache;
-    const rows = await rest("profiles?select=username,role&id=eq." + userId());
-    profileCache = (rows && rows[0]) || null;
+    if (!window.MB || !mbToken()) return null;
+    const s = await window.MB.session().catch(() => null);
+    if (!s || !s.user) return null;
+    profileCache = { username: s.user, role: s.admin ? "admin" : "user" };
     return profileCache;
   }
   async function isAdmin() {
@@ -354,6 +381,7 @@ window.Cloud = (function () {
   return {
     enabled,
     cfg: CFG,
+    ready, link,
     signUp, signIn, signOut, user, userId, profile, isAdmin,
     siteText, saveSiteText,
     notesList, noteAdd, noteDel,

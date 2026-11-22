@@ -6,15 +6,27 @@ import * as crypto from "node:crypto";
 import * as net from "node:net";
 
 const ROOT = new URL("./", import.meta.url);
+const SESSION = "a".repeat(64);
 async function fixture(overrides = {}) {
-  const env = { SITE_TOKEN: "mock-site-secret", AI_API_KEY: "mock-server-key", AI_BASE_URL: "https://trusted.example/v1", ...overrides };
+  const env = {
+    AI_API_KEY: "mock-server-key",
+    AI_BASE_URL: "https://trusted.example/v1",
+    SUPABASE_URL: "https://db.example",
+    SUPABASE_SERVICE_ROLE_KEY: "mock-service-key",
+    ...overrides
+  };
   const calls = [];
   const context = vm.createContext({
     process: { env }, Buffer, URL, AbortController, AbortSignal, setTimeout, clearTimeout, setInterval, clearInterval,
-    fetch: async (url, options) => {
+    fetch: async (url, options = {}) => {
+      const href = String(url);
+      // 记忆宝登录态校验走 Supabase REST，这里固定成“已登录 tester”
+      if (href.includes("/rest/v1/mb_sessions")) return new Response(JSON.stringify([{ token: SESSION, name: "tester" }]));
+      if (href.includes("/rest/v1/mb_users")) return new Response(JSON.stringify([{ name: "tester", profile: "tester-1", admin: false, advanced: false, disabled: false }]));
+      if (href.includes("/rest/v1/")) return new Response("[]");
       calls.push({ url, options });
       assert.equal(options.redirect, "error", "所有 AI 请求都必须禁止重定向");
-      if (url.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "test-model" }] }));
+      if (String(url).endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "test-model" }] }));
       if (JSON.parse(options.body).stream) return new Response('data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n');
       return new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }));
     }
@@ -43,8 +55,8 @@ async function fixture(overrides = {}) {
   await check.evaluate();
   return {
     calls, context,
-    async invoke(endpoint, { token = env.SITE_TOKEN, body, method = "POST", headers = {} } = {}) {
-      const req = { method, headers: { ...(token === undefined ? {} : { "x-site-token": token }), ...headers }, body: body === undefined ? { config: { model: "test-model" }, messages: [{ role: "user", content: "你好" }] } : body };
+    async invoke(endpoint, { auth = SESSION, body, method = "POST", headers = {} } = {}) {
+      const req = { method, headers: { ...(auth ? { authorization: "Bearer " + auth } : {}), ...headers }, body: body === undefined ? { config: { model: "test-model" }, messages: [{ role: "user", content: "你好" }] } : body };
       const res = {
         statusCode: 200, headers: {}, chunks: [],
         status(code) { this.statusCode = code; return this; },
@@ -59,26 +71,16 @@ async function fixture(overrides = {}) {
 }
 
 for (const endpoint of ["chat", "check"]) {
-  test(`${endpoint}：未配置站点口令时改用记忆宝登录态，未登录则拒绝`, async () => {
-    const f = await fixture({ SITE_TOKEN: undefined });
-    for (const api_key of ["", "mock-own-key"]) {
-      const r = await f.invoke(endpoint, { body: { config: { api_key } } });
-      assert.equal(r.statusCode, 401);
+  test(`${endpoint}：没有记忆宝登录态时直接拒绝`, async () => {
+    const f = await fixture();
+    for (const auth of ["", null, "not-a-session"]) {
+      const r = await f.invoke(endpoint, { auth, body: { config: { api_key: "mock-own-key" } } });
+      assert.equal(r.statusCode, 401, String(auth));
       assert.match(r.data.error, /记忆宝账号登录/);
     }
     assert.equal(f.calls.length, 0);
   });
-  test(`${endpoint}：错误、空、缺失及重复口令在访问上游前拒绝`, async () => {
-    const f = await fixture();
-    for (const token of ["wrong", "", ["mock-site-secret", "wrong"]]) {
-      const r = await f.invoke(endpoint, { token, body: { config: { api_key: "mock-own-key" } } });
-      assert.equal(r.statusCode, 401);
-    }
-    const r = await f.invoke(endpoint, { headers: { "x-site-token": undefined } });
-    assert.equal(r.statusCode, 401);
-    assert.equal(f.calls.length, 0);
-  });
-  test(`${endpoint}：正确口令只向可信接口发送服务器 Key`, async () => {
+  test(`${endpoint}：已登录且使用服务器 Key 时只向可信接口发送`, async () => {
     const f = await fixture();
     const r = await f.invoke(endpoint);
     assert.equal(r.statusCode, 200);
@@ -144,6 +146,10 @@ test("所有 models/probe/流式请求使用 redirect:error，重定向拒绝不
   const f = await fixture();
   const paths = [];
   f.context.fetch = async (url, init) => {
+    const href = String(url);
+    if (href.includes("/rest/v1/mb_sessions")) return new Response(JSON.stringify([{ token: SESSION, name: "tester" }]));
+    if (href.includes("/rest/v1/mb_users")) return new Response(JSON.stringify([{ name: "tester", profile: "tester-1", admin: false, advanced: false, disabled: false }]));
+    if (href.includes("/rest/v1/")) return new Response("[]");
     paths.push(url);
     assert.equal(init.redirect, "error");
     throw new TypeError("unexpected redirect");
@@ -155,34 +161,36 @@ test("所有 models/probe/流式请求使用 redirect:error，重定向拒绝不
   assert.ok(paths.every(url => url.startsWith("https://trusted.example/v1/")));
 });
 
-test("前端：首次提示、会话保存、401 清除、跨域拒绝且不写入 URL", async () => {
-  const values = new Map(), calls = [];
-  let prompts = 0, status = 200;
+test("前端：只带记忆宝登录态，不再有口令输入，跨域拒绝", async () => {
+  const calls = [];
+  let prompts = 0;
   const window = {
-    prompt() { prompts++; return "mock-site-secret"; },
-    async fetch(input, init) { calls.push({ input, init }); return { status }; }
+    prompt() { prompts++; return "should-not-be-asked"; },
+    async fetch(input, init) { calls.push({ input, init }); return { status: 200 }; }
   };
-  const context = vm.createContext({ window, URL, Headers, location: { href: "https://site.example/chat.html", origin: "https://site.example" }, sessionStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) } });
+  const store = new Map([["mb_token", "b".repeat(64)]]);
+  const context = vm.createContext({
+    window, URL, Headers,
+    location: { href: "https://site.example/chat.html", origin: "https://site.example" },
+    localStorage: { getItem: key => store.get(key) || null },
+    sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+  });
   vm.runInContext(await readFile(new URL("assets/ai-access.js", ROOT), "utf8"), context);
   await window.SiteAI.fetch("/api/chat", { method: "POST" });
   await window.SiteAI.fetch("/api/check", { method: "POST" });
-  assert.equal(prompts, 1);
-  assert.equal(values.get("site_ai_token_v1"), "mock-site-secret");
+  assert.equal(prompts, 0, "不应该再弹口令框");
+  assert.equal(calls.length, 2);
   for (const call of calls) {
-    assert.equal(call.init.headers.get("x-site-token"), "mock-site-secret");
-    assert.ok(!call.input.includes("mock-site-secret"));
+    assert.equal(call.init.headers.get("Authorization"), "Bearer " + "b".repeat(64));
+    assert.equal(call.init.headers.get("x-site-token"), null);
     assert.equal(call.init.redirect, "error");
   }
-  await assert.rejects(() => window.SiteAI.fetch("https://other.example/api/chat"), /仅能发送/);
-  status = 401;
-  await window.SiteAI.fetch("/api/chat");
-  assert.equal(values.size, 0);
-  status = 200;
-  await window.SiteAI.fetch("/api/check");
-  assert.equal(prompts, 2);
+  await assert.rejects(() => window.SiteAI.fetch("https://other.example/api/chat"), /只能发往本站/);
+  store.delete("mb_token");
+  await assert.rejects(() => window.SiteAI.fetch("/api/chat"), /记忆宝账号登录/);
 });
 
-test("游戏：实际叙事、chat/check 透传均注入口令，自定义地址不被静默忽略", async () => {
+test("游戏：实际叙事、chat/check 透传均带登录态，自定义地址不被静默忽略", async () => {
   const accessSource = await readFile(new URL("assets/ai-access.js", ROOT), "utf8");
   const gameSource = await readFile(new URL("pages/creator/local-api.js", ROOT), "utf8");
   const calls = [], values = new Map();
@@ -190,10 +198,11 @@ test("游戏：实际叙事、chat/check 透传均注入口令，自定义地址
   const config = { model: "test-model", baseUrl: "https://other.example/v1" };
   values.set("creator_save_v1", JSON.stringify(state));
   values.set("creator_ai_cfg_v1", JSON.stringify(config));
-  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  values.set("mb_token", "c".repeat(64));
+  const storage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
   const window = {
     Engine: { action: () => ({ state, text: "规则结果" }) },
-    addEventListener() {}, prompt: () => "mock-site-secret",
+    addEventListener() {},
     async fetch(input, init) {
       calls.push({ input, init });
       return new Response('data: {"choices":[{"delta":{"content":"测试叙事"}}]}\n\ndata: [DONE]\n\n');
@@ -208,7 +217,7 @@ test("游戏：实际叙事、chat/check 透传均注入口令，自定义地址
   const response = await window.fetch("/api/action", { method: "POST", body: "{}" });
   assert.match(await response.text(), /测试叙事/);
   assert.equal(calls.length, 3);
-  for (const call of calls) assert.equal(call.init.headers.get("x-site-token"), "mock-site-secret");
+  for (const call of calls) assert.equal(call.init.headers.get("Authorization"), "Bearer " + "c".repeat(64));
   const payload = JSON.parse(calls[2].init.body);
   assert.equal(payload.config.base_url, "https://other.example/v1");
   assert.equal(payload.config.api_key, undefined);

@@ -1,5 +1,5 @@
 // Vercel Serverless Function: POST /api/chat
-// 流式转发到受保护的 OpenAI 兼容接口（所有请求均需站点口令）
+// 流式转发到受保护的 OpenAI 兼容接口（所有请求均需记忆宝登录态）
 //
 // 自带 Key 可选公网接口；服务器 Key 仅可访问服务器配置的可信接口。
 //   网页配置（body.config）: { api_key, base_url, model, fast }
@@ -40,7 +40,7 @@ async function injectSavedKey(req) {
       if (model) body.config.model = String(model).slice(0, 200);
     }
   } catch (_) {
-    // 注入失败就走原来的逻辑（站点口令 / 前端自带配置）
+    // 注入失败就走原来的逻辑（登录态校验 / 前端自带配置）
   }
 }
 

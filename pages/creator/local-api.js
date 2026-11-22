@@ -17,7 +17,7 @@
       const script = document.createElement("script");
       script.src = "/assets/ai-access.js";
       script.onload = resolve;
-      script.onerror = () => reject(new Error("无法加载站点 AI 口令组件，请刷新后重试"));
+      script.onerror = () => reject(new Error("无法加载站点 AI 访问组件，请刷新后重试"));
       document.head.appendChild(script);
     }).catch(error => { accessReady = null; throw error; });
     return accessReady.then(() => window.SiteAI.fetch(input, init, realFetch));

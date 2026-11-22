@@ -344,6 +344,7 @@ if (!window.Cloud || !Cloud.enabled) {
 }
 
 async function boot() {
+  await Cloud.ready();
   if (!Cloud.userId()) {
     $("need-login").style.display = "block";
     $("lg-do").onclick = doLogin;

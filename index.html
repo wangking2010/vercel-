@@ -691,6 +691,7 @@ function renderAuth() {
 
 async function refreshMe() {
   if (!(window.Cloud && Cloud.enabled)) { me = null; renderAuth(); return; }
+  await Cloud.ready();
   if (!Cloud.user()) { me = null; renderAuth(); return; }
   const p = await Cloud.profile().catch(() => null);
   const u = Cloud.user();
