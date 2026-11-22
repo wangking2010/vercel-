@@ -7,7 +7,9 @@
   "rewrites": [
     { "source": "/api/mb/:a/:b", "destination": "/api/mb/deep?__p=:a/:b" },
     { "source": "/memory", "destination": "/memory/index.html" },
-    { "source": "/memory/", "destination": "/memory/index.html" }
+    { "source": "/memory/", "destination": "/memory/index.html" },
+    { "source": "/chatroom", "destination": "/chatroom.html" },
+    { "source": "/chatroom/", "destination": "/chatroom.html" }
   ],
   "headers": [
     {

@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>聊天室</title>
+<style>
+  :root[data-theme="dark"] {
+    --bg: #101116;
+    --panel: rgba(22, 24, 30, .66);
+    --panel-solid: #171920;
+    --raise: rgba(255, 255, 255, .05);
+    --ink: #ecebe7;
+    --muted: #a3a19a;
+    --line: rgba(255, 255, 255, .12);
+    --accent: #d4a259;
+    --accent-ink: #14100a;
+    --mine: rgba(212, 162, 89, .17);
+    --err: #e07b6a;
+    --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  }
+  :root[data-theme="light"] {
+    --bg: #f6f3ec;
+    --panel: rgba(255, 255, 255, .72);
+    --panel-solid: #fffdf8;
+    --raise: rgba(255, 255, 255, .8);
+    --ink: #2c2a25;
+    --muted: #83806f;
+    --line: rgba(0, 0, 0, .12);
+    --accent: #a3691c;
+    --accent-ink: #fff8ec;
+    --mine: rgba(163, 105, 28, .12);
+    --err: #b04a3a;
+    --shadow: 0 18px 50px rgba(60, 50, 30, .18);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: "KaiTi", "楷体", "STKaiti", serif;
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--ink);
+    background: var(--bg);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(1000px 620px at 78% -12%, var(--glow-a, rgba(212,162,89,.10)) 0%, transparent 62%),
+      radial-gradient(820px 540px at 4% 108%, var(--glow-b, rgba(90,120,180,.08)) 0%, transparent 60%);
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  input, textarea { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .bar {
+    flex: none; height: 56px; display: flex; align-items: center; gap: 12px;
+    padding: 0 16px; border-bottom: 1px solid var(--line);
+    background: var(--panel); backdrop-filter: blur(14px);
+  }
+  .bar h1 { font-size: 17px; font-weight: 400; letter-spacing: .06em; }
+  .bar h1 b { font-weight: 600; }
+  .bar .spacer { flex: 1; }
+  .who { font-size: 13px; color: var(--muted); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar button.ghost {
+    background: transparent; border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 12px; font-size: 13px; color: var(--muted);
+  }
+  .bar button.ghost:hover { color: var(--ink); border-color: var(--accent); }
+  #nav-back { display: none; }
+
+  /* ---------- 主体 ---------- */
+  #app {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 296px minmax(0, 1fr);
+  }
+  #side {
+    min-height: 0; display: flex; flex-direction: column;
+    border-right: 1px solid var(--line); background: var(--panel);
+  }
+  .side-head { flex: none; padding: 12px; border-bottom: 1px solid var(--line); }
+  .side-head input {
+    width: 100%; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--raise); color: var(--ink);
+    font-size: 14px;
+  }
+  .side-head input::placeholder { color: var(--muted); }
+  #rooms { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+  .group-label { font-size: 12px; color: var(--muted); padding: 10px 8px 4px; letter-spacing: .1em; }
+  .room {
+    width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 9px 8px; border: 0; border-radius: 12px; background: transparent;
+  }
+  .room:hover { background: var(--raise); }
+  .room[aria-current="true"] { background: var(--mine); }
+  .room-body { flex: 1; min-width: 0; }
+  .room-top { display: flex; align-items: baseline; gap: 8px; }
+  .room-top b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room-top time { margin-left: auto; font-size: 11.5px; color: var(--muted); flex: none; }
+  .room-sub { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge {
+    flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--accent); color: var(--accent-ink);
+    font-size: 11px; line-height: 18px; text-align: center; font-family: system-ui, sans-serif;
+  }
+  .avatar {
+    flex: none; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; color: #fff;
+    font-size: 12.5px; letter-spacing: .02em; font-family: system-ui, sans-serif;
+    user-select: none;
+  }
+
+  /* ---------- 聊天区 ---------- */
+  #main { min-height: 0; display: flex; flex-direction: column; position: relative; }
+  #empty {
+    flex: 1; display: grid; place-items: center; text-align: center;
+    color: var(--muted); font-size: 14px; padding: 24px;
+  }
+  #empty p { max-width: 30em; }
+  #chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #chat[hidden] { display: none; }
+  #peer-head {
+    flex: none; display: flex; align-items: center; gap: 10px;
+    padding: 10px 18px; border-bottom: 1px solid var(--line);
+  }
+  #peer-head b { font-size: 15px; font-weight: 600; }
+  #peer-status { font-size: 12.5px; color: var(--muted); }
+  #peer-actions { margin-left: auto; display: flex; gap: 8px; }
+  #peer-actions button {
+    padding: 4px 12px; border-radius: 999px; font-size: 12.5px;
+    border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  }
+  #peer-actions button:hover { background: var(--accent); color: var(--accent-ink); }
+
+  #msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 8px; }
+  .msg { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; }
+  .msg.me { flex-direction: row-reverse; }
+  .msg .stack { max-width: min(74%, 620px); display: flex; flex-direction: column; gap: 3px; }
+  .msg.me .stack { align-items: flex-end; }
+  .msg .name { font-size: 12px; color: var(--muted); padding: 0 4px; }
+  .bubble {
+    background: var(--raise); border: 1px solid var(--line);
+    border-radius: 14px; padding: 8px 13px;
+    white-space: pre-wrap; word-break: break-word; font-size: 15.5px;
+  }
+  .msg.me .bubble { background: var(--mine); border-color: transparent; }
+  .bubble .quote { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .bubble .file { font-size: 13.5px; color: var(--accent); }
+  .msg .meta { font-size: 11px; color: var(--muted); padding: 0 4px; font-family: system-ui, sans-serif; }
+  .event { text-align: center; font-size: 12.5px; color: var(--muted); margin: 12px 0; }
+  .day { text-align: center; font-size: 12px; color: var(--muted); margin: 16px 0 10px; letter-spacing: .08em; }
+
+  #composer {
+    flex: none; display: flex; align-items: flex-end; gap: 10px;
+    padding: 12px 16px 14px; border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+  #text {
+    flex: 1; resize: none; max-height: 140px; min-height: 42px;
+    padding: 9px 13px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--raise); color: var(--ink);
+    line-height: 1.6; font-size: 15.5px;
+  }
+  #composer button {
+    flex: none; padding: 10px 20px; border-radius: 12px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font-size: 14.5px;
+  }
+  #composer button:disabled { opacity: .45; cursor: not-allowed; }
+  #composer .hint { position: absolute; right: 22px; top: -18px; font-size: 11px; color: var(--muted); }
+
+  /* ---------- 登录 ---------- */
+  .modal {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 20px;
+    background: rgba(0, 0, 0, .45); backdrop-filter: blur(6px); z-index: 20;
+  }
+  .modal[hidden] { display: none; }
+  .card {
+    width: min(400px, 100%); background: var(--panel-solid); border: 1px solid var(--line);
+    border-radius: 18px; padding: 26px 26px 22px; box-shadow: var(--shadow);
+  }
+  .card h2 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .card p.sub { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+  .card label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .card input {
+    display: block; width: 100%; margin-top: 6px; padding: 9px 12px;
+    border-radius: 10px; border: 1px solid var(--line);
+    background: var(--raise); color: var(--ink); font-size: 15px;
+  }
+  .card .actions { display: flex; gap: 10px; margin-top: 6px; }
+  .card .actions button { flex: 1; padding: 10px; border-radius: 11px; border: 1px solid var(--line); background: transparent; font-size: 14.5px; }
+  .card .actions button.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+  .card #login-msg { min-height: 20px; font-size: 13px; color: var(--err); margin-top: 10px; }
+
+  /* ---------- 提示 ---------- */
+  #toast {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    background: var(--panel-solid); border: 1px solid var(--line); color: var(--ink);
+    padding: 8px 16px; border-radius: 10px; font-size: 13.5px;
+    box-shadow: var(--shadow); z-index: 30; max-width: 80vw;
+  }
+  #toast[hidden] { display: none; }
+
+  /* ---------- 窄屏 ---------- */
+  @media (max-width: 820px) {
+    #app { grid-template-columns: minmax(0, 1fr); }
+    #side { border-right: 0; }
+    #main { display: none; }
+    body.viewing #side { display: none; }
+    body.viewing #main { display: flex; }
+    #nav-back { display: inline-flex; }
+    #msgs { padding: 14px 12px 6px; }
+    .msg .stack { max-width: 82%; }
+    .who { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <button id="nav-back" class="ghost" aria-label="返回会话列表">←</button>
+  <h1><b>聊天室</b></h1>
+  <span class="spacer"></span>
+  <span class="who" id="who"></span>
+  <button id="theme" class="ghost" title="切换明暗">☾</button>
+  <button id="reload" class="ghost" title="刷新">↻</button>
+</header>
+
+<main id="app">
+  <aside id="side">
+    <div class="side-head">
+      <input id="q" type="search" placeholder="搜索联系人…" autocomplete="off">
+    </div>
+    <div id="rooms"></div>
+  </aside>
+
+  <section id="main">
+    <div id="empty"><p>从左侧选一个会话开始。<br>还没登录时会先请你登录。</p></div>
+    <div id="chat" hidden>
+      <div id="peer-head">
+        <b id="peer-name"></b>
+        <span id="peer-status"></span>
+        <span id="peer-actions"></span>
+      </div>
+      <div id="msgs"></div>
+      <form id="composer">
+        <textarea id="text" rows="1" maxlength="480" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button type="submit" id="send">发送</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<div id="login" class="modal" hidden>
+  <form class="card" id="login-form">
+    <h2>进入聊天室</h2>
+    <p class="sub">用记忆宝账号登录，和站内其他账号是同一套。</p>
+    <label>账号
+      <input id="login-name" autocomplete="username" required minlength="3" maxlength="24" placeholder="小写字母、数字、下划线">
+    </label>
+    <label>密码
+      <input id="login-password" type="password" autocomplete="current-password" required minlength="6" maxlength="128">
+    </label>
+    <div class="actions">
+      <button type="button" id="login-cancel">稍后</button>
+      <button type="submit" class="primary">登录</button>
+    </div>
+    <div id="login-msg"></div>
+  </form>
+</div>
+
+<div id="toast" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (sel) { return document.querySelector(sel); };
+  var el = function (tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; };
+
+  /* ---------- 登录态：主站 mb_token 与记忆宝 sessionStorage.token 双向兼容 ---------- */
+  var store = {
+    get: function () {
+      try { var a = localStorage.getItem("mb_token"); if (a) return a; } catch (e) {}
+      try { return sessionStorage.getItem("token") || ""; } catch (e) { return ""; }
+    },
+    set: function (t) {
+      try { localStorage.setItem("mb_token", t); } catch (e) {}
+      try { sessionStorage.setItem("token", t); } catch (e) {}
+    },
+    clear: function () {
+      try { localStorage.removeItem("mb_token"); } catch (e) {}
+      try { localStorage.removeItem("mb_user"); } catch (e) {}
+      try { sessionStorage.removeItem("token"); } catch (e) {}
+    }
+  };
+
+  var token = store.get();
+  var me = null;
+  var summary = null;
+  var current = null;      // { peer, title }
+  var msgs = [];
+  var lastSeq = 0;
+  var canSend = true;
+  var busy = false;
+  var filter = "";
+  var readTimer = 0;
+
+  /* ---------- 请求 ---------- */
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = {};
+    if (opts.auth !== false && token) headers.Authorization = "Bearer " + token;
+    var init = { method: opts.method || "GET", headers: headers, cache: "no-store" };
+    if (opts.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      init.method = "POST";
+      init.body = JSON.stringify(opts.body);
+    }
+    return fetch(path, init).then(function (r) {
+      return r.text().then(function (text) {
+        var data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { error: "服务器返回了无法解析的内容" }; }
+        if (!r.ok) {
+          var err = new Error(data.error || ("请求失败（" + r.status + "）"));
+          err.status = r.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  /* ---------- 小工具 ---------- */
+  function avatar(text) {
+    var node = el("span", "avatar");
+    node.textContent = Array.from(String(text || "?" )).slice(-2).join("");
+    var hash = 0;
+    for (var i = 0; i < String(text || "").length; i++) hash = (hash * 31 + String(text).charCodeAt(i)) >>> 0;
+    node.style.background = "hsl(" + (hash % 360) + " 34% 46%)";
+    return node;
+  }
+
+  function ago(seconds) {
+    var s = Number(seconds);
+    if (!isFinite(s) || s < 0) return "";
+    if (s < 60) return "刚刚";
+    if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+    if (s < 86400) return Math.floor(s / 3600) + " 小时前";
+    return Math.floor(s / 86400) + " 天前";
+  }
+
+  var toastTimer = 0;
+  function toast(message) {
+    var node = $("#toast");
+    node.textContent = message;
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { node.hidden = true; }, 2800);
+  }
+
+  function previewText(message) {
+    if (!message) return "";
+    if (message.event === "recall") return "撤回了一条消息";
+    if (message.file) return "📎 " + message.file;
+    return String(message.text || "").replace(/\s+/g, " ").slice(0, 60);
+  }
+
+  /* ---------- 登录 ---------- */
+  function showLogin(message) {
+    $("#login").hidden = false;
+    $("#login-msg").textContent = message || "";
+    setTimeout(function () { $("#login-name").focus(); }, 30);
+  }
+  function hideLogin() { $("#login").hidden = true; }
+
+  $("#login-cancel").onclick = function () { hideLogin(); };
+  $("#login-form").onsubmit = function (event) {
+    event.preventDefault();
+    var name = $("#login-name").value.trim();
+    var password = $("#login-password").value;
+    var msg = $("#login-msg");
+    msg.style.color = "var(--muted)";
+    msg.textContent = "正在登录…";
+    api("/api/mb/login", { auth: false, body: { name: name, password: password, device: "网页聊天室" } })
+      .then(function (data) {
+        if (!data.token) throw new Error("登录没有返回会话，请稍后重试");
+        token = data.token;
+        store.set(token);
+        $("#login-password").value = "";
+        msg.textContent = "";
+        return boot();
+      })
+      .catch(function (err) {
+        msg.style.color = "var(--err)";
+        msg.textContent = err.message || "登录失败";
+      });
+  };
+
+  /* ---------- 启动 ---------- */
+  function boot() {
+    if (!token) { showLogin(); return Promise.resolve(); }
+    return api("/api/mb/session")
+      .then(function (session) {
+        if (!session || !session.user) throw new Error("empty");
+        me = session;
+        hideLogin();
+        $("#who").textContent = session.user + (session.admin ? " · 管理员" : "");
+        return loadSummary();
+      })
+      .then(function () {
+        if (!summary) return;
+        var target = current && current.peer ? current.peer : "group";
+        return select(target, true);
+      })
+      .catch(function (err) {
+        if (err.status === 401) {
+          store.clear(); token = "";
+          renderRooms();
+          showLogin("登录状态已失效，请重新登录。");
+          return;
+        }
+        toast(err.message || "加载失败");
+      });
+  }
+
+  /* ---------- 会话列表 ---------- */
+  function loadSummary() {
+    return api("/api/mb/chat/summary").then(function (data) {
+      summary = data;
+      if (current && current.peer) {
+        var hit = (summary.rooms || []).filter(function (r) { return r.peer === current.peer; })[0];
+        if (hit) current.title = hit.title;
+      }
+      renderRooms();
+    });
+  }
+
+  function contactOf(peer) {
+    if (!summary) return null;
+    return (summary.contacts || []).filter(function (c) { return c.user === peer; })[0] || null;
+  }
+
+  function roomNode(room) {
+    var btn = el("button", "room");
+    btn.type = "button";
+    btn.setAttribute("aria-current", current && current.peer === room.peer ? "true" : "false");
+    btn.appendChild(avatar(room.title));
+    var body = el("span", "room-body");
+    var top = el("span", "room-top");
+    var name = el("b");
+    name.textContent = room.title;
+    top.appendChild(name);
+    var time = el("time");
+    if (room.preview && typeof room.preview.ageSeconds === "number") time.textContent = ago(room.preview.ageSeconds);
+    top.appendChild(time);
+    body.appendChild(top);
+    var sub = el("span", "room-sub");
+    sub.textContent = previewText(room.preview) || (room.peer === "group" ? "所有人都在这里" : "还没有消息");
+    body.appendChild(sub);
+    btn.appendChild(body);
+    if (room.unread > 0) {
+      var badge = el("span", "badge");
+      badge.textContent = room.unread > 99 ? "99+" : String(room.unread);
+      btn.appendChild(badge);
+    }
+    btn.onclick = function () {
+      if (current && current.peer === room.peer) { document.body.classList.add("viewing"); return; }
+      select(room.peer);
+    };
+    return btn;
+  }
+
+  function renderRooms() {
+    var box = $("#rooms");
+    box.textContent = "";
+    if (!summary) {
+      var tip = el("div", "group-label");
+      tip.textContent = token ? "正在加载…" : "登录后显示会话";
+      box.appendChild(tip);
+      return;
+    }
+
+    var contacts = (summary.contacts || []);
+    if (filter) {
+      var matched = contacts.filter(function (c) {
+        return String(c.displayName || c.user).toLowerCase().indexOf(filter) >= 0;
+      });
+      var label = el("div", "group-label");
+      label.textContent = "搜索联系人";
+      box.appendChild(label);
+      if (!matched.length) {
+        var none = el("div", "group-label");
+        none.textContent = "没有匹配的账号";
+        box.appendChild(none);
+        return;
+      }
+      matched.forEach(function (c) {
+        var room = (summary.rooms || []).filter(function (r) { return r.peer === c.user; })[0] || {
+          peer: c.user, title: c.displayName, unread: 0, preview: null
+        };
+        box.appendChild(roomNode(room));
+      });
+      return;
+    }
+
+    var rooms = (summary.rooms || []).slice();
+    var group = rooms.filter(function (r) { return r.peer === "group"; })[0];
+    var others = rooms.filter(function (r) { return r.peer !== "group"; });
+    others.sort(function (a, b) {
+      return (Number(b.preview && b.preview.id) || 0) - (Number(a.preview && a.preview.id) || 0);
+    });
+    if (group) box.appendChild(roomNode(group));
+    if (others.length) {
+      var label2 = el("div", "group-label");
+      label2.textContent = "私聊";
+      box.appendChild(label2);
+      others.forEach(function (r) { box.appendChild(roomNode(r)); });
+    }
+
+    var fresh = contacts.filter(function (c) { return c.status === "incoming"; });
+    if (fresh.length) {
+      var label3 = el("div", "group-label");
+      label3.textContent = "好友申请";
+      box.appendChild(label3);
+      fresh.forEach(function (c) {
+        box.appendChild(roomNode({ peer: c.user, title: c.displayName, unread: 1, preview: { text: "请求加你为好友" } }));
+      });
+    }
+  }
+
+  /* ---------- 会话 ---------- */
+  function statusOf(peer) {
+    if (peer === "group") return "";
+    var c = contactOf(peer);
+    if (!c) return "";
+    if (c.status === "friend") return "好友";
+    if (c.status === "incoming") return "请求加你为好友";
+    if (c.status === "outgoing") return "等待对方同意";
+    return "尚未成为好友";
+  }
+
+  function paintPeer() {
+    if (!current) return;
+    var title = current.title || current.peer;
+    $("#peer-name").textContent = title;
+    var status = statusOf(current.peer);
+    if (!canSend && current.peer !== "group" && status !== "请求加你为好友") {
+      status = status ? status + " · 暂不能发送" : "暂不能发送";
+    }
+    $("#peer-status").textContent = status;
+    $("#send").disabled = !canSend;
+    $("#text").disabled = !canSend;
+    $("#text").placeholder = canSend ? "说点什么…（Enter 发送，Shift+Enter 换行）" : "对方同意后才能发送消息";
+
+    var box = $("#peer-actions");
+    box.textContent = "";
+    if (!current || current.peer === "group") return;
+    var c = contactOf(current.peer);
+    if (!c) return;
+    if (c.status === "incoming") {
+      var accept = el("button"); accept.type = "button"; accept.textContent = "接受";
+      accept.onclick = function () { friendAction("accept"); };
+      box.appendChild(accept);
+    } else if (c.status === "none") {
+      var add = el("button"); add.type = "button"; add.textContent = "加为好友";
+      add.onclick = function () { friendAction("request"); };
+      box.appendChild(add);
+    }
+  }
+
+  function friendAction(kind) {
+    if (!current) return;
+    api("/api/mb/chat", { body: { action: kind, peer: current.peer } })
+      .then(function () {
+        toast(kind === "accept" ? "已接受好友申请" : "好友申请已发送");
+        return loadSummary();
+      })
+      .then(function () { return poll(); })
+      .catch(function (err) { toast(err.message || "操作失败"); });
+  }
+
+  function select(peer, keepQuiet) {
+    var known = (summary && (summary.rooms || []).filter(function (r) { return r.peer === peer; })[0]) || null;
+    var contact = contactOf(peer);
+    current = { peer: peer, title: (known && known.title) || (contact && contact.displayName) || (peer === "group" ? "全员大群" : peer) };
+    msgs = [];
+    lastSeq = 0;
+    canSend = peer === "group";
+    $("#msgs").textContent = "";
+    $("#empty").hidden = true;
+    $("#chat").hidden = false;
+    paintPeer();
+    if (!keepQuiet) document.body.classList.add("viewing");
+    if (known) { known.unread = 0; renderRooms(); }
+
+    return api("/api/mb/chat?peer=" + encodeURIComponent(peer))
+      .then(function (data) {
+        canSend = !!data.canSend;
+        (data.messages || []).forEach(function (m) { msgs.push(normalize(m)); });
+        lastSeq = Math.max(Number(data.last) || 0, msgs.length ? msgs[msgs.length - 1].id : 0);
+        renderMessages();
+        paintPeer();
+        scrollToEnd(true);
+        markRead();
+      })
+      .catch(function (err) {
+        if (err.status === 401) { store.clear(); token = ""; showLogin("请先登录。"); return; }
+        if (!keepQuiet) toast(err.message || "加载会话失败");
+      });
+  }
+
+  function renderMessages() {
+    var box = $("#msgs");
+    box.textContent = "";
+    var lastDay = "";
+    msgs.forEach(function (m) {
+      var day = dayKey(m._at);
+      if (day && day !== lastDay) {
+        var d = el("div", "day");
+        var date = new Date(m._at);
+        d.textContent = (date.getMonth() + 1) + " 月 " + date.getDate() + " 日";
+        box.appendChild(d);
+        lastDay = day;
+      }
+      box.appendChild(messageNode(m));
+    });
+  }
+
+  function messageNode(m) {
+    if (m.event) {
+      var line = el("div", "event");
+      var who = m.displayName || m.user || "某人";
+      line.textContent = m.event === "recall" ? who + " 撤回了一条消息" : who + " " + m.event;
+      return line;
+    }
+    var mine = !!(me && m.profile === me.profile) || !!(me && m.user === me.user);
+    var row = el("div", "msg" + (mine ? " me" : ""));
+    row.appendChild(avatar(m.displayName || m.user));
+    var stack = el("div", "stack");
+    if (!mine) {
+      var name = el("span", "name");
+      name.textContent = m.displayName || m.user;
+      stack.appendChild(name);
+    }
+    var bubble = el("div", "bubble");
+    if (m.reply) {
+      var quote = el("span", "quote");
+      quote.textContent = "↪ 回复 #" + m.reply;
+      bubble.appendChild(quote);
+    }
+    if (m.file) {
+      var file = el("span", "file");
+      file.textContent = "📎 " + m.file + (m.size ? "（" + Math.max(1, Math.round(m.size / 1024)) + " KB）" : "");
+      bubble.appendChild(file);
+      if (m.text) bubble.appendChild(document.createElement("br"));
+    }
+    if (m.text) bubble.appendChild(document.createTextNode(m.text));
+    if (!m.text && !m.file) bubble.textContent = "（空消息）";
+    stack.appendChild(bubble);
+    var meta = el("span", "meta");
+    meta.textContent = clock(m._at);
+    stack.appendChild(meta);
+    row.appendChild(stack);
+    return row;
+  }
+
+  function normalize(m) {
+    if (m && typeof m.ageSeconds === "number" && !m._at) m._at = Date.now() - m.ageSeconds * 1000;
+    return m;
+  }
+  function clock(at) {
+    if (!at) return "";
+    var d = new Date(at);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  function dayKey(at) {
+    if (!at) return "";
+    var d = new Date(at);
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  function nearBottom() {
+    var box = $("#msgs");
+    return box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+  }
+  function scrollToEnd(force) {
+    var box = $("#msgs");
+    if (force || nearBottom()) box.scrollTop = box.scrollHeight;
+  }
+
+  function appendMessages(list) {
+    var box = $("#msgs");
+    var stick = nearBottom();
+    list.forEach(function (m) {
+      if (msgs.some(function (x) { return x.id === m.id; })) return;
+      msgs.push(normalize(m));
+      box.appendChild(messageNode(m));
+      lastSeq = Math.max(lastSeq, Number(m.id) || 0);
+    });
+    if (stick) box.scrollTop = box.scrollHeight;
+  }
+
+  function markRead() {
+    if (!current || !lastSeq) return;
+    clearTimeout(readTimer);
+    readTimer = setTimeout(function () {
+      var peer = current.peer;
+      var id = lastSeq;
+      api("/api/mb/chat", { body: { action: "read", peer: peer, id: id } }).catch(function () {});
+    }, 400);
+  }
+
+  /* ---------- 轮询 ---------- */
+  function poll() {
+    if (!current || busy || document.hidden) return Promise.resolve();
+    busy = true;
+    var peer = current.peer;
+    return api("/api/mb/chat?peer=" + encodeURIComponent(peer) + "&after=" + lastSeq)
+      .then(function (data) {
+        if (!current || current.peer !== peer) return;
+        if (data.messages && data.messages.length) appendMessages(data.messages);
+        canSend = !!data.canSend;
+        paintPeer();
+        markRead();
+      })
+      .catch(function (err) {
+        if (err.status === 401) { store.clear(); token = ""; showLogin("登录状态已失效，请重新登录。"); }
+      })
+      .then(function () { busy = false; }, function () { busy = false; });
+  }
+
+  var ticks = 0;
+  setInterval(function () {
+    if (document.hidden) return;
+    ticks++;
+    poll();
+    if (ticks % 3 === 0 && token) {
+      loadSummary().then(function () { paintPeer(); }).catch(function () {});
+    }
+  }, 4000);
+
+  /* ---------- 发送 ---------- */
+  function nonce() {
+    var bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+
+  function autoGrow() {
+    var node = $("#text");
+    node.style.height = "auto";
+    node.style.height = Math.min(140, node.scrollHeight) + "px";
+  }
+
+  function sendMessage() {
+    if (!current) return Promise.resolve();
+    var node = $("#text");
+    var text = node.value.trim();
+    if (!text) return Promise.resolve();
+    if (!canSend) { toast("对方同意后才能发送消息"); return Promise.resolve(); }
+    var peer = current.peer;
+    node.value = "";
+    autoGrow();
+    return api("/api/mb/chat", { body: { action: "send", peer: peer, text: text, nonce: nonce() } })
+      .then(function () {
+        if (current && current.peer === peer) return poll();
+      })
+      .catch(function (err) {
+        node.value = text;
+        autoGrow();
+        toast(err.message || "发送失败");
+      });
+  }
+
+  $("#composer").onsubmit = function (event) {
+    event.preventDefault();
+    sendMessage();
+  };
+
+  $("#text").addEventListener("input", autoGrow);
+  $("#text").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+
+  /* ---------- 交互 ---------- */
+  $("#q").addEventListener("input", function () {
+    filter = $("#q").value.trim().toLowerCase();
+    renderRooms();
+  });
+  $("#nav-back").onclick = function () { document.body.classList.remove("viewing"); };
+  $("#reload").onclick = function () {
+    boot().then(function () { toast("已刷新"); });
+  };
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") document.body.classList.remove("viewing");
+  });
+
+  /* ---------- 明暗 ---------- */
+  var themeKey = "chatroom_theme";
+  function applyTheme(value) {
+    document.documentElement.setAttribute("data-theme", value);
+    $("#theme").textContent = value === "dark" ? "☾" : "☀";
+    try { localStorage.setItem(themeKey, value); } catch (e) {}
+  }
+  (function initTheme() {
+    var saved = "";
+    try { saved = localStorage.getItem(themeKey) || ""; } catch (e) {}
+    if (!saved) {
+      saved = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    applyTheme(saved);
+  })();
+  $("#theme").onclick = function () {
+    applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  };
+
+  /* ---------- 开始 ---------- */
+  boot();
+})();
+</script>
+</body>
+</html>
