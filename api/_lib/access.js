@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { identity } from "../../memory-box/lib/auth.js";
 
 const DEFAULT_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
 const MAX_BODY = 4 * 1024 * 1024;
@@ -13,14 +14,20 @@ function fail(status, message) {
   throw error;
 }
 
-function authorize(req) {
-  const expected = process.env.SITE_TOKEN;
-  if (!expected || !expected.trim()) fail(503, "站点 AI 尚未启用：请管理员在 Vercel 设置 SITE_TOKEN 后重新部署。");
+async function authorize(req) {
+  const expected = (process.env.SITE_TOKEN || "").trim();
   const supplied = req.headers?.["x-site-token"];
-  if (typeof supplied !== "string" || supplied.length > 4096 ||
-      !timingSafeEqual(createHash("sha256").update(supplied).digest(), createHash("sha256").update(expected).digest())) {
-    fail(401, "站点口令缺失或错误，请重新输入站点口令。");
+  const sameToken =
+    !!expected && typeof supplied === "string" && supplied.length <= 4096 &&
+    timingSafeEqual(createHash("sha256").update(supplied).digest(), createHash("sha256").update(expected).digest());
+  if (sameToken) return;
+  // 没有口令时不再拦人：直接用记忆宝的登录态鉴权，登录过的账号即可使用。
+  if (expected === "" || req.headers?.authorization) {
+    const user = await identity(req).catch(() => null);
+    if (user) return;
+    fail(401, expected === "" ? "请先用记忆宝账号登录后再使用 AI。" : "站点口令缺失或错误，请重新输入站点口令。");
   }
+  fail(401, "站点口令缺失或错误，请重新输入站点口令。");
 }
 
 function readBody(req) {
@@ -123,7 +130,7 @@ export async function prepareAccess(req, res, { chat = false } = {}) {
     return null;
   }
   try {
-    authorize(req);
+    await authorize(req);
     const body = readBody(req);
     const cfg = body.config === undefined ? {} : body.config;
     if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) fail(400, "config 必须是对象。");

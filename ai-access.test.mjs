@@ -59,12 +59,12 @@ async function fixture(overrides = {}) {
 }
 
 for (const endpoint of ["chat", "check"]) {
-  test(`${endpoint}：未配置站点口令时拒绝服务器和自带 Key`, async () => {
+  test(`${endpoint}：未配置站点口令时改用记忆宝登录态，未登录则拒绝`, async () => {
     const f = await fixture({ SITE_TOKEN: undefined });
     for (const api_key of ["", "mock-own-key"]) {
       const r = await f.invoke(endpoint, { body: { config: { api_key } } });
-      assert.equal(r.statusCode, 503);
-      assert.match(r.data.error, /SITE_TOKEN/);
+      assert.equal(r.statusCode, 401);
+      assert.match(r.data.error, /记忆宝账号登录/);
     }
     assert.equal(f.calls.length, 0);
   });
