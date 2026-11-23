@@ -5,3 +5,8 @@ memory-box/tests
 *.test.mjs
 .env
 .env.local
+
+# 不把本地账号库与密钥传到云端（云端用 /tmp）
+__pycache__
+*.pyc
+app/data

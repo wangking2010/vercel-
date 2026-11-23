@@ -2,6 +2,9 @@
   "functions": {
     "api/**/*.js": {
       "maxDuration": 60
+    },
+    "api/index.py": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -9,7 +12,11 @@
     { "source": "/memory", "destination": "/memory/index.html" },
     { "source": "/memory/", "destination": "/memory/index.html" },
     { "source": "/chatroom", "destination": "/chatroom.html" },
-    { "source": "/chatroom/", "destination": "/chatroom.html" }
+    { "source": "/chatroom/", "destination": "/chatroom.html" },
+    { "source": "/words/api/:path*", "destination": "/api/index.py" },
+    { "source": "/words", "destination": "/api/index.py" },
+    { "source": "/words/", "destination": "/api/index.py" },
+    { "source": "/words/:path*", "destination": "/api/index.py" }
   ],
   "headers": [
     {

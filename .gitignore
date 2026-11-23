@@ -5,3 +5,8 @@ node_modules/
 .env.*.local
 .DS_Store
 Thumbs.db
+
+# Python 生成物与本地数据（含本地账号库/密钥，不提交也不上传）
+__pycache__/
+*.pyc
+app/data/
