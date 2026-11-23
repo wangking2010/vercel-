@@ -25,21 +25,39 @@ def _redact(text):
 
 
 def _fallback(message):
-    from flask import Flask, jsonify
+    from flask import Flask, jsonify, request
+    from markupsafe import escape
 
     app = Flask("anamnesis-setup-error")
     methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    hint = (
+        "请在 Vercel 项目 Settings → Environment Variables 配置 "
+        "DATABASE_URL（Supabase 的 Transaction pooler 连接串，端口 6543）"
+        "与 ANAMNESIS_SESSION_SECRET，然后重新部署。"
+    )
 
     def show(path=""):
+        detail = _redact(str(message))[:600]
+        if "text/html" in (request.headers.get("Accept") or ""):
+            page = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>忆溯暂时无法启动</title>
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#101116;color:#ecebe7;
+font-family:"KaiTi","楷体",serif;line-height:1.8}}main{{max-width:36em;padding:32px}}
+h1{{font-size:20px;font-weight:600;margin:0 0 14px}}p{{margin:0 0 12px;color:#a3a19a;font-size:15px}}
+code{{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:rgba(255,255,255,.07);
+padding:2px 6px;border-radius:5px;color:#d4a259}}pre{{white-space:pre-wrap;word-break:break-word;
+background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:10px;
+padding:12px 14px;font-size:12.5px;color:#cfcdc6;margin:0 0 14px}}</style></head>
+<body><main><h1>忆溯暂时无法启动</h1>
+<p>服务端启动时出错了，下面这一行就是原因：</p><pre>{escape(detail)}</pre>
+<p>{escape(hint)}</p></main></body></html>"""
+            return page, 503, {"Content-Type": "text/html; charset=utf-8"}
+
         return jsonify(
             error="忆溯暂时无法启动",
-            detail=_redact(str(message))[:600],
+            detail=detail,
             need_config=True,
-            hint=(
-                "请在 Vercel 项目 Settings → Environment Variables 配置 "
-                "DATABASE_URL（Supabase 的 Transaction pooler 连接串，端口 6543）"
-                "与 ANAMNESIS_SESSION_SECRET，然后重新部署。"
-            ),
+            hint=hint,
         ), 503
 
     show.__name__ = "anamnesis_setup_error"
