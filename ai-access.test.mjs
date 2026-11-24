@@ -223,12 +223,38 @@ test("游戏：实际叙事、chat/check 透传均带登录态，自定义地址
   assert.equal(payload.config.api_key, undefined);
 });
 
-test("前端：聊天两个入口和游戏入口均接入共享鉴权", async () => {
-  const html = await readFile(new URL("chat.html", ROOT), "utf8");
+test("站内 AI 对话入口全部切换到 Open WebUI，旧链接继续可用", async () => {
+  for (const path of ["index.html", "files.html", "games.html"]) {
+    const html = await readFile(new URL(path, ROOT), "utf8");
+    assert.match(html, /href="\/openwebui"/);
+    assert.doesNotMatch(html, /href="(?:\/)?chat\.html"/);
+  }
+  const legacy = await readFile(new URL("chat.html", ROOT), "utf8");
+  assert.match(legacy, /http-equiv="refresh" content="0; url=\/openwebui"/);
+  assert.doesNotMatch(legacy, /SiteAI\.fetch/);
+  const vercel = JSON.parse(await readFile(new URL("vercel.json", ROOT), "utf8"));
+  for (const source of ["/openwebui", "/openwebui/", "/chat.html"]) {
+    assert.ok(vercel.rewrites.some(r => r.source === source && r.destination === "/api/openwebui"), source);
+  }
+});
+
+test("Open WebUI 跳转只使用配置地址，不回退到旧聊天", async () => {
+  const source = await readFile(new URL("api/openwebui.js", ROOT), "utf8");
+  for (const [configured, expected] of [["https://chat.example.org/", 302], ["", 503], ["http://127.0.0.1:3001/", 503]]) {
+    const context = vm.createContext({ URL, process: { env: { OPENWEBUI_PUBLIC_URL: configured } } });
+    const mod = new vm.SourceTextModule(source, { context });
+    await mod.link(() => { throw new Error("Unexpected import"); });
+    await mod.evaluate();
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(code) { this.code = code; return this; }, end(body) { this.body = body; } };
+    mod.namespace.default({ method: "GET", headers: { host: "site.example.org" } }, res);
+    assert.equal(res.code, expected);
+    if (expected === 302) assert.equal(res.headers.Location, configured);
+    else assert.doesNotMatch(res.body, /chat\.html/);
+  }
+});
+
+test("游戏入口继续使用原有共享鉴权", async () => {
   const game = await readFile(new URL("pages/creator/local-api.js", ROOT), "utf8");
-  assert.match(html, /src="assets\/ai-access\.js"/);
-  assert.match(html, /SiteAI\.fetch\("\/api\/chat"/);
-  assert.match(html, /SiteAI\.fetch\("\/api\/check"/);
   assert.match(game, /window\.SiteAI\.fetch\(input, init, realFetch\)/);
   assert.match(game, /await aiFetch\("\/api\/chat"/);
   assert.match(game, /path === "\/api\/check"\) return aiFetch/);

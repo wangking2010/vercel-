@@ -1,0 +1,11 @@
+name: anamnesis-openwebui-standalone
+services:
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:slim
+    ports:
+      - '127.0.0.1:3001:8080'
+    volumes:
+      - webui-data:/app/backend/data
+    restart: unless-stopped
+volumes:
+  webui-data:

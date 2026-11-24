@@ -169,15 +169,17 @@
     <a href="memory/">🧠 记忆宝</a>
     <a href="words/">📖 忆溯背单词</a>
     <a href="chatroom.html">💬 聊天室</a>
+    <a href="wiki">📚 维基阅读</a>
     <a href="users.html">用户列表</a>
     <a href="profile.html">个人界面</a>
+    <a href="image.html">图片工作室</a>
     <a href="#notes">笔记</a>
     <a href="#guestbook">留言</a>
     <a href="#contact">联系</a>
   </div>
   <div class="right">
     <button class="icon-btn" data-theme-toggle>🌙</button>
-    <a class="icon-btn" href="chat.html" style="text-decoration:none">AI 对话</a>
+    <a class="icon-btn" href="/openwebui" style="text-decoration:none">AI 对话 · Open WebUI</a>
     <button class="icon-btn" id="btn-edit" style="display:none">✎ 编辑</button>
     <a class="icon-btn" id="mb-chip" href="profile.html" style="display:none;text-decoration:none"></a>
     <button class="icon-btn" id="btn-auth">登录</button>
@@ -190,7 +192,7 @@
     <h1><span id="t-titleA">你好，我是</span><span id="t-titleB">你的名字</span></h1>
     <div class="typing"><span id="typed"></span><span class="cursor"></span></div>
     <div class="actions">
-      <a class="btn-solid" href="chat.html">和 AI 聊两句</a>
+      <a class="btn-solid" href="/openwebui">和 AI 聊两句</a>
       <a class="btn-ghost" href="games.html">去摸鱼打游戏</a>
       <a class="btn-ghost" href="memory/">🧠 打开记忆宝</a>
       <a class="btn-ghost" href="words/">📖 忆溯背单词</a>
@@ -246,7 +248,7 @@
     <div class="sec-head reveal"><span class="num">03</span><h2>学习笔记</h2><span class="rule"></span></div>
     <div class="notes reveal" id="note-list"></div>
     <div class="notes-empty reveal" id="note-empty">
-      还没有笔记。去 <a href="chat.html">AI 对话</a> 页面提问，回答下面有「★ 存为笔记」按钮，点一下就会出现在这里。
+      还没有站内学习笔记。Open WebUI 的对话记录不会自动同步到这里。
     </div>
   </section>
 
@@ -630,7 +632,7 @@ async function renderNotes() {
   counter.textContent = notes.length;
   if (!notes.length) {
     empty.style.display = "block";
-    empty.innerHTML = '你还没有笔记。去 <a href="chat.html">AI 对话</a> 提问，回答下面有「★ 存为笔记」按钮，存下的只有你自己能看。';
+    empty.textContent = '你还没有站内学习笔记。Open WebUI 的对话记录不会自动同步到这里。';
     return;
   }
   empty.style.display = "none";

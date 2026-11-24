@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex, nofollow">
+<title>维基阅读</title>
+<style>
+  :root[data-theme="dark"] {
+    --bg: #101116;
+    --panel: rgba(22, 24, 30, .66);
+    --panel-solid: #171920;
+    --raise: rgba(255, 255, 255, .05);
+    --ink: #ecebe7;
+    --ink-soft: #cfcdc7;
+    --muted: #a3a19a;
+    --line: rgba(255, 255, 255, .12);
+    --accent: #d4a259;
+    --accent-ink: #14100a;
+    --accent-soft: rgba(212, 162, 89, .14);
+    --err: #e07b6a;
+    --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+    --img-dim: .92;
+  }
+  :root[data-theme="light"] {
+    --bg: #f6f3ec;
+    --panel: rgba(255, 255, 255, .74);
+    --panel-solid: #fffdf8;
+    --raise: rgba(0, 0, 0, .035);
+    --ink: #2c2a25;
+    --ink-soft: #4a473f;
+    --muted: #83806f;
+    --line: rgba(0, 0, 0, .12);
+    --accent: #a3691c;
+    --accent-ink: #fff8ec;
+    --accent-soft: rgba(163, 105, 28, .12);
+    --err: #b04a3a;
+    --shadow: 0 18px 50px rgba(60, 50, 30, .16);
+    --img-dim: 1;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "KaiTi", "楷体", "STKaiti", "Noto Serif SC", serif;
+    font-size: 16.5px;
+    line-height: 1.9;
+    color: var(--ink);
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(1000px 620px at 78% -12%, rgba(212,162,89,.10) 0%, transparent 62%),
+      radial-gradient(820px 540px at 4% 108%, rgba(90,120,180,.08) 0%, transparent 60%);
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .bar {
+    position: sticky; top: 0; z-index: 60;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 9px 20px; border-bottom: 1px solid var(--line);
+    background: var(--panel); backdrop-filter: blur(16px);
+  }
+  .bar .back {
+    color: var(--muted); font-size: 14px; white-space: nowrap;
+    padding: 4px 8px; border-radius: 6px; border: 1px solid transparent;
+  }
+  .bar .back:hover { color: var(--accent); text-decoration: none; border-color: var(--line); }
+  .bar .mark {
+    font-family: "SimHei", "Noto Sans SC", sans-serif; font-size: 15px;
+    letter-spacing: 2px; white-space: nowrap;
+  }
+  .bar .mark b {
+    background: linear-gradient(115deg, #7d9bff, #b197fc 55%, #3bc9db);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  [data-theme="light"] .bar .mark b {
+    background: linear-gradient(115deg, #3b5bdb, #7048e8 55%, #12b8b6);
+    -webkit-background-clip: text; background-clip: text;
+  }
+  .search { position: relative; flex: 1; min-width: 180px; max-width: 520px; }
+  .search input {
+    width: 100%; padding: 8px 34px 8px 12px; font-size: 14.5px;
+    background: var(--raise); border: 1px solid var(--line); border-radius: 999px;
+    color: var(--ink);
+  }
+  .search input::placeholder { color: var(--muted); }
+  .search input:focus { outline: none; border-color: var(--accent); }
+  .search .go {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+    width: 28px; height: 28px; border: 0; border-radius: 50%;
+    background: transparent; color: var(--muted); font-size: 14px;
+  }
+  .search .go:hover { color: var(--accent); }
+  .suggest {
+    position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 70;
+    background: var(--panel-solid); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .suggest button {
+    display: block; width: 100%; text-align: left; padding: 8px 12px;
+    background: none; border: 0; font-size: 14px; color: var(--ink-soft);
+    border-bottom: 1px solid var(--line);
+  }
+  .suggest button:last-child { border-bottom: 0; }
+  .suggest button:hover, .suggest button[data-on="1"] { background: var(--accent-soft); color: var(--accent); }
+
+  .bar .tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .bar select, .bar .icon {
+    background: transparent; border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 11px; font-size: 13px; color: var(--muted);
+  }
+  .bar select { padding-right: 6px; }
+  .bar select:hover, .bar .icon:hover { color: var(--accent); border-color: var(--accent); }
+  .bar select option { background: var(--panel-solid); color: var(--ink); }
+
+  /* ---------- 版心 ---------- */
+  .stage { flex: 1; width: 100%; max-width: 1140px; margin: 0 auto; padding: 26px 20px 60px; }
+  .layout { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 30px; align-items: start; }
+  .layout.single { display: block; max-width: 780px; margin: 0 auto; }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: var(--shadow); padding: 30px 34px;
+  }
+
+  /* ---------- 目录 ---------- */
+  .toc {
+    position: sticky; top: 78px; font-size: 13.5px; line-height: 1.65;
+    border-left: 1px solid var(--line); padding: 4px 0 4px 16px;
+    max-height: calc(100vh - 110px); overflow-y: auto;
+  }
+  .toc .label {
+    font-family: "SimHei", sans-serif; font-size: 11.5px; letter-spacing: .18em;
+    color: var(--muted); margin-bottom: 10px;
+  }
+  .toc ol { list-style: none; }
+  .toc li { margin-bottom: 6px; }
+  .toc li[data-lv="3"] { padding-left: 12px; font-size: 12.5px; }
+  .toc a { color: var(--muted); display: block; }
+  .toc a:hover { color: var(--accent); text-decoration: none; }
+  .toc a[data-on="1"] { color: var(--accent); }
+  .toc-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+  .toc-mobile { display: none; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
+  .toc-mobile summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+  .toc-mobile ol { list-style: none; margin-top: 8px; font-size: 13.5px; }
+  .toc-mobile li[data-lv="3"] { padding-left: 14px; }
+
+  /* ---------- 条目头 ---------- */
+  .a-head { border-bottom: 1px dashed var(--line); padding-bottom: 16px; margin-bottom: 22px; }
+  .a-head h1 {
+    font-family: "SimHei", "Noto Sans SC", sans-serif; font-size: 30px;
+    line-height: 1.35; letter-spacing: .02em; font-weight: 600;
+  }
+  .a-head .desc { color: var(--ink-soft); font-size: 14.5px; margin-top: 6px; }
+  .a-head .meta {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+    margin-top: 12px; font-size: 12.5px; color: var(--muted);
+  }
+  .a-head .meta a { color: var(--muted); border-bottom: 1px solid var(--line); }
+  .a-head .meta a:hover { color: var(--accent); text-decoration: none; }
+
+  /* ---------- 正文（维基 HTML） ---------- */
+  .wiki-body { font-size: 17px; line-height: 1.95; overflow-wrap: break-word; }
+  .wiki-body p { margin-bottom: 1em; }
+  .wiki-body a { color: var(--accent); border-bottom: 1px solid rgba(212, 162, 89, .32); }
+  [data-theme="light"] .wiki-body a { border-bottom-color: rgba(163, 105, 28, .3); }
+  .wiki-body a:hover { text-decoration: none; border-bottom-color: var(--accent); }
+  .wiki-body a[target="_blank"]::after {
+    content: "↗"; font-size: .64em; vertical-align: super; margin-left: 2px; color: var(--muted); border: 0;
+  }
+
+  .wiki-body h1, .wiki-body h2, .wiki-body h3, .wiki-body h4, .wiki-body h5, .wiki-body h6 {
+    font-family: "SimHei", "Noto Sans SC", sans-serif; font-weight: 600; line-height: 1.45;
+    color: var(--ink); scroll-margin-top: 80px;
+  }
+  .wiki-body h2 { font-size: 19px; margin: 1.9em 0 .7em; padding-left: 11px; border-left: 3px solid var(--accent); letter-spacing: .04em; }
+  .wiki-body h3 { font-size: 16.5px; margin: 1.6em 0 .5em; color: var(--ink-soft); }
+  .wiki-body h4 { font-size: 15.5px; margin: 1.3em 0 .4em; color: var(--ink-soft); }
+  .wiki-body .mw-heading, .wiki-body .mw-heading > * { display: block; }
+
+  .wiki-body ul, .wiki-body ol { margin: 0 0 1em; padding-left: 1.5em; }
+  .wiki-body li { margin-bottom: .3em; }
+  .wiki-body dl { margin-bottom: 1em; }
+  .wiki-body dd { margin: .3em 0 .3em 1.6em; }
+  .wiki-body blockquote {
+    margin: 1.2em 0; padding: .2em 0 .2em 16px; border-left: 2px solid var(--line);
+    color: var(--ink-soft); font-size: .97em;
+  }
+  .wiki-body hr { border: 0; border-top: 1px solid var(--line); margin: 1.8em 0; }
+  .wiki-body img {
+    max-width: 100%; height: auto; border-radius: 6px;
+    border: 1px solid var(--line); filter: brightness(var(--img-dim));
+  }
+  .wiki-body figure, .wiki-body .thumb { margin: 1.2em 0; max-width: 100%; }
+  .wiki-body figcaption, .wiki-body .thumbcaption {
+    font-size: 12.5px; color: var(--muted); line-height: 1.65; margin-top: 6px;
+    font-family: "SimHei", sans-serif;
+  }
+  .wiki-body .thumbinner { max-width: 100% !important; border: 0; background: transparent; padding: 0; }
+
+  /* 公式图片在深色背景下反色，否则黑字看不见 */
+  [data-theme="dark"] .wiki-body img.mwe-math-fallback-image-inline,
+  [data-theme="dark"] .wiki-body .mwe-math-element img {
+    filter: invert(1) hue-rotate(180deg) brightness(1.05); border: 0; background: transparent;
+  }
+
+  /* 信息框 */
+  .wiki-body .infobox, .wiki-body .infobox_v2 {
+    float: right; width: 296px; margin: 0 0 18px 26px; padding: 0; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--raise);
+    font-family: "SimHei", "Microsoft YaHei", system-ui, sans-serif; font-size: 13px; line-height: 1.6;
+  }
+  .wiki-body .infobox th, .wiki-body .infobox td,
+  .wiki-body .infobox_v2 th, .wiki-body .infobox_v2 td {
+    padding: 6px 11px; vertical-align: top; border-bottom: 1px solid var(--line);
+  }
+  .wiki-body .infobox th, .wiki-body .infobox_v2 th { background: var(--accent-soft); text-align: center; font-weight: 600; }
+  .wiki-body .infobox tr > th:first-child:not(:only-child),
+  .wiki-body .infobox_v2 tr > th:first-child:not(:only-child) {
+    background: transparent; text-align: left; width: 38%; font-weight: 500; color: var(--muted);
+  }
+  .wiki-body .infobox img { border: 0; }
+  .wiki-body .infobox td, .wiki-body .infobox th { word-break: break-word; }
+
+  /* 一般表格 */
+  .wiki-body table:not(.infobox):not(.infobox_v2) {
+    border-collapse: collapse; margin: 1.2em 0; max-width: 100%; display: block; overflow-x: auto;
+    font-family: "SimHei", "Microsoft YaHei", system-ui, sans-serif; font-size: 13.5px; line-height: 1.65;
+  }
+  .wiki-body table:not(.infobox):not(.infobox_v2) th,
+  .wiki-body table:not(.infobox):not(.infobox_v2) td {
+    border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top;
+  }
+  .wiki-body table:not(.infobox):not(.infobox_v2) th { background: var(--raise); font-weight: 600; }
+
+  /* 脚注与提示框 */
+  .wiki-body sup.reference { font-size: .7em; vertical-align: super; line-height: 1; }
+  .wiki-body sup.reference a { border: 0; padding: 0 1px; }
+  .wiki-body .references, .wiki-body .reflist {
+    font-size: 13px; line-height: 1.75; color: var(--ink-soft);
+    font-family: "SimHei", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .wiki-body .reference-text { font-size: 13px; }
+  .wiki-body .navbox, .wiki-body .vertical-navbox {
+    border: 1px solid var(--line); border-radius: 8px; margin-top: 1.6em;
+    font-family: "SimHei", sans-serif; font-size: 12.5px;
+  }
+  .wiki-body .navbox th, .wiki-body .navbox td { border-bottom: 1px solid var(--line); padding: 5px 9px; }
+  .wiki-body .ambox, .wiki-body .mbox, .wiki-body .hatnote {
+    font-family: "SimHei", sans-serif; font-size: 13.5px; color: var(--ink-soft);
+  }
+  .wiki-body .ambox, .wiki-body .mbox {
+    border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; margin: 1.1em 0;
+  }
+  .wiki-body .mw-references-columns { column-width: 20em; column-gap: 1.8em; }
+
+  /* 维基自带的编辑器残留一律不显示 */
+  .wiki-body #toc, .wiki-body .toc, .wiki-body .mw-editsection,
+  .wiki-body .mw-jump-link, .wiki-body .mw-indicators, .wiki-body .printfooter,
+  .wiki-body .mw-empty-elt, .wiki-body .mw-cite-backlink { display: none !important; }
+
+  .a-foot {
+    margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--line);
+    font-size: 12.5px; color: var(--muted); line-height: 1.8;
+  }
+  .a-foot a { color: var(--muted); border-bottom: 1px solid var(--line); }
+
+  /* ---------- 首页 ---------- */
+  .home-hero { text-align: center; padding: 26px 0 8px; }
+  .home-hero .kicker {
+    font-family: "SimHei", sans-serif; color: var(--accent);
+    letter-spacing: 6px; font-size: 12.5px; margin-bottom: 14px;
+  }
+  .home-hero h1 {
+    font-family: "SimHei", sans-serif; font-size: clamp(28px, 5vw, 40px);
+    letter-spacing: 6px; line-height: 1.4; margin-bottom: 12px;
+  }
+  .home-hero p { color: var(--muted); font-size: 15px; max-width: 520px; margin: 0 auto 22px; line-height: 1.9; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  .chips a {
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px;
+    font-size: 13.5px; color: var(--ink-soft); background: var(--raise);
+  }
+  .chips a:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+
+  .home-note {
+    margin-top: 26px; padding-top: 18px; border-top: 1px dashed var(--line);
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+    font-size: 13px; color: var(--muted); line-height: 1.8; text-align: left;
+  }
+  .home-note b { display: block; color: var(--ink-soft); font-weight: 600; margin-bottom: 4px; font-size: 13.5px; }
+  .recent { margin-top: 22px; font-size: 13.5px; color: var(--muted); }
+  .recent .list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+  /* ---------- 搜索结果 ---------- */
+  .s-head { border-bottom: 1px dashed var(--line); padding-bottom: 14px; margin-bottom: 6px; }
+  .s-head h1 { font-family: "SimHei", sans-serif; font-size: 21px; font-weight: 600; letter-spacing: .03em; }
+  .s-head p { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .hit { padding: 15px 0; border-bottom: 1px solid var(--line); }
+  .hit:last-child { border-bottom: 0; }
+  .hit h2 { font-family: "SimHei", sans-serif; font-size: 17.5px; font-weight: 600; margin-bottom: 3px; }
+  .hit h2 a { color: var(--accent); }
+  .hit p { font-size: 13.5px; color: var(--ink-soft); line-height: 1.8; }
+  .hit .m { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 14px; }
+  mark { background: var(--accent-soft); color: var(--accent); padding: 0 .12em; border-radius: 3px; }
+
+  /* ---------- 状态块 ---------- */
+  .state { text-align: center; padding: 40px 10px; color: var(--muted); font-size: 14.5px; }
+  .state h2 { font-family: "SimHei", sans-serif; font-size: 19px; color: var(--ink); margin-bottom: 8px; font-weight: 600; }
+  .state .hint {
+    margin: 18px auto 0; max-width: 520px; text-align: left;
+    border: 1px solid var(--line); border-left: 3px solid var(--err);
+    background: var(--raise); border-radius: 8px; padding: 12px 14px;
+    font-size: 13px; line-height: 1.8;
+  }
+  .state .hint code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--accent); }
+  .dash { display: inline-block; width: 1.4em; height: .95em; vertical-align: -.18em; background: var(--raise); border-radius: 3px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 980px) {
+    .layout { display: block; }
+    .toc { display: none; }
+    .toc-mobile { display: block; }
+    .wiki-body .infobox, .wiki-body .infobox_v2 { float: none; width: 100%; margin: 0 0 16px; }
+  }
+  @media (max-width: 640px) {
+    body { font-size: 16px; }
+    .bar { padding: 8px 12px; gap: 8px; }
+    .bar .mark { font-size: 14px; letter-spacing: 1px; }
+    .bar .back { padding: 4px 6px; }
+    .search { order: 3; flex-basis: 100%; max-width: none; }
+    .stage { padding: 18px 12px 44px; }
+    .panel { padding: 20px 18px; border-radius: 12px; }
+    .a-head h1 { font-size: 24px; }
+    .wiki-body { font-size: 16.5px; line-height: 1.95; }
+    .home-note { grid-template-columns: 1fr; gap: 12px; }
+  }
+  @media print {
+    .bar, .toc, .toc-mobile, .a-foot { display: none; }
+    .panel { border: 0; box-shadow: none; padding: 0; }
+    body { background: #fff; color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <a class="back" href="index.html">← 主页</a>
+  <div class="mark">📚 <b>维基阅读</b></div>
+
+  <form class="search" id="search-form" role="search" autocomplete="off">
+    <input id="q" type="search" placeholder="搜索维基百科…" aria-label="搜索维基百科条目">
+    <button class="go" type="submit" aria-label="搜索">↵</button>
+    <div class="suggest" id="suggest" hidden></div>
+  </form>
+
+  <div class="tools">
+    <select id="lang" aria-label="语言"></select>
+    <button class="icon" id="random" type="button">随机</button>
+    <button class="icon" id="theme" type="button" aria-label="切换明暗">☾</button>
+  </div>
+</div>
+
+<main class="stage">
+  <div class="layout" id="layout">
+    <aside class="toc" id="toc" hidden></aside>
+    <section class="panel" id="panel">
+      <div class="state">正在读取…</div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var LANGS = [
+    ["zh", "中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"],
+    ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["ru", "Русский"]
+  ];
+  var TOPICS = ["物理学", "数学", "化学", "生物学", "天文学", "计算机科学", "历史", "哲学", "地理", "心理学"];
+  var THEME_KEY = "ui_prefs_v1";
+  var LANG_KEY = "wiki_lang";
+  var RECENT_KEY = "wiki_recent";
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var panel = $("#panel");
+  var tocBox = $("#toc");
+  var layout = $("#layout");
+  var qInput = $("#q");
+  var suggestBox = $("#suggest");
+
+  /* ------------------------------ 基础工具 ------------------------------ */
+
+  function esc(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function articlePath(title) {
+    return "/wiki/" + String(title).trim().replace(/ /g, "_").split("/").map(encodeURIComponent).join("/");
+  }
+
+  function readLang() {
+    var fromUrl = new URLSearchParams(location.search).get("lang");
+    var saved = "";
+    try { saved = localStorage.getItem(LANG_KEY) || ""; } catch (e) {}
+    var code = fromUrl || saved || "zh";
+    for (var i = 0; i < LANGS.length; i++) if (LANGS[i][0] === code) return code;
+    return "zh";
+  }
+
+  var lang = readLang();
+  try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+
+  function langName(code) {
+    for (var i = 0; i < LANGS.length; i++) if (LANGS[i][0] === code) return LANGS[i][1];
+    return code;
+  }
+
+  function pathTitle() {
+    var path;
+    try { path = decodeURIComponent(location.pathname); } catch (e) { path = location.pathname; }
+    var match = path.match(/^\/wiki\/(.+)$/);
+    return match ? match[1].replace(/_/g, " ") : null;
+  }
+
+  function apiUrl(params) {
+    var url = new URL("/api/wiki", location.origin);
+    url.searchParams.set("lang", lang);
+    Object.keys(params).forEach(function (key) { url.searchParams.set(key, params[key]); });
+    return url.toString();
+  }
+
+  async function getJSON(url) {
+    var response = await fetch(url, { headers: { Accept: "application/json" } });
+    var data = {};
+    try { data = await response.json(); } catch (e) {}
+    if (!response.ok) {
+      var error = new Error(data.error || ("请求失败 " + response.status));
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function recent() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]") || []; } catch (e) { return []; }
+  }
+
+  function remember(title) {
+    var list = recent().filter(function (item) { return item !== title; });
+    list.unshift(title);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch (e) {}
+  }
+
+  /* ------------------------------ 明暗 ------------------------------ */
+
+  function applyTheme(value) {
+    document.documentElement.setAttribute("data-theme", value);
+    $("#theme").textContent = value === "dark" ? "☾" : "☀";
+    var prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem(THEME_KEY)) || {}; } catch (e) {}
+    prefs.theme = value;
+    try { localStorage.setItem(THEME_KEY, JSON.stringify(prefs)); } catch (e) {}
+  }
+
+  (function initTheme() {
+    var saved = "";
+    try { saved = (JSON.parse(localStorage.getItem(THEME_KEY)) || {}).theme || ""; } catch (e) {}
+    if (!saved) saved = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    applyTheme(saved);
+  })();
+
+  $("#theme").onclick = function () {
+    applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  };
+
+  /* ------------------------------ 语言选择 ------------------------------ */
+
+  (function initLangs() {
+    var select = $("#lang");
+    LANGS.forEach(function (pair) {
+      var option = document.createElement("option");
+      option.value = pair[0];
+      option.textContent = pair[1];
+      if (pair[0] === lang) option.selected = true;
+      select.appendChild(option);
+    });
+    select.onchange = function () {
+      lang = select.value;
+      try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+      var title = pathTitle();
+      var query = new URLSearchParams(location.search).get("q");
+      if (title) location.href = articlePath(title) + "?lang=" + encodeURIComponent(lang);
+      else if (query) location.href = "/wiki?q=" + encodeURIComponent(query) + "&lang=" + encodeURIComponent(lang);
+      else route();
+    };
+  })();
+
+  /* ------------------------------ 正文增强 ------------------------------ */
+
+  function buildToc() {
+    var headings = panel.querySelectorAll(".wiki-body h2[id], .wiki-body h3[id]");
+    tocBox.innerHTML = "";
+    tocBox.hidden = headings.length < 2;
+    layout.classList.toggle("single", headings.length < 2);
+    var mobile = panel.querySelector(".toc-mobile");
+    if (mobile) mobile.remove();
+    if (!headings.length) return;
+
+    var ol = document.createElement("ol");
+    var mobileOl = document.createElement("ol");
+    Array.prototype.forEach.call(headings, function (heading) {
+      var level = heading.tagName.toLowerCase() === "h2" ? 2 : 3;
+      var text = (heading.textContent || "").replace(/\[\s*(编辑|編輯|edit)\s*\]\s*$/i, "").trim();
+      if (!text) return;
+      var id = heading.id;
+      heading.style.scrollMarginTop = "80px";
+      [ol, mobileOl].forEach(function (list) {
+        var li = document.createElement("li");
+        li.setAttribute("data-lv", String(level));
+        var a = document.createElement("a");
+        a.href = "#" + encodeURIComponent(id);
+        a.textContent = text;
+        a.setAttribute("data-target", id);
+        li.appendChild(a);
+        list.appendChild(li);
+      });
+    });
+
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "目录";
+    tocBox.appendChild(label);
+    tocBox.appendChild(ol);
+
+    var foot = document.createElement("div");
+    foot.className = "toc-foot";
+    foot.innerHTML = '<a href="#" id="to-top">回到顶部</a>';
+    tocBox.appendChild(foot);
+
+    var details = document.createElement("details");
+    details.className = "toc-mobile";
+    var summary = document.createElement("summary");
+    summary.textContent = "目录（" + ol.children.length + " 节）";
+    details.appendChild(summary);
+    details.appendChild(mobileOl);
+    panel.insertBefore(details, panel.querySelector(".a-head"));
+
+    $("#to-top").onclick = function (event) {
+      event.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    watchHeadings(headings, ol);
+  }
+
+  function watchHeadings(headings, list) {
+    if (!("IntersectionObserver" in window)) return;
+    var links = list.querySelectorAll("a");
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var id = entry.target.id;
+        Array.prototype.forEach.call(links, function (link) {
+          link.setAttribute("data-on", link.getAttribute("data-target") === id ? "1" : "0");
+        });
+      });
+    }, { rootMargin: "-80px 0px -70% 0px", threshold: 0 });
+    Array.prototype.forEach.call(headings, function (heading) { observer.observe(heading); });
+  }
+
+  function enhance() {
+    Array.prototype.forEach.call(panel.querySelectorAll(".wiki-body a[href^='http']"), function (link) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer nofollow";
+    });
+    Array.prototype.forEach.call(panel.querySelectorAll(".wiki-body img"), function (img) {
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.onerror = function () { this.style.display = "none"; };
+    });
+  }
+
+  /* ------------------------------ 视图 ------------------------------ */
+
+  function setTitle(text) {
+    document.title = text ? text + " · 维基阅读" : "维基阅读";
+  }
+
+  function showState(html) {
+    layout.classList.add("single");
+    tocBox.hidden = true;
+    panel.innerHTML = '<div class="state">' + html + "</div>";
+  }
+
+  function renderHome() {
+    setTitle("");
+    layout.classList.add("single");
+    tocBox.hidden = true;
+    var chips = TOPICS.map(function (topic) {
+      return '<a href="' + articlePath(topic) + '">' + esc(topic) + "</a>";
+    }).join("");
+    var seen = recent();
+    var recentHtml = seen.length
+      ? '<div class="recent">最近看过<div class="list">' + seen.map(function (title) {
+          return '<a href="' + articlePath(title) + '">' + esc(title) + "</a>";
+        }).join("") + "</div></div>"
+      : "";
+
+    panel.innerHTML =
+      '<div class="home-hero">' +
+        '<div class="kicker">WIKIPEDIA READER</div>' +
+        "<h1>维基阅读</h1>" +
+        "<p>正文实时取自维基百科，本站只做排版与检索，不留副本。</p>" +
+      "</div>" +
+      '<div class="chips">' + chips + "</div>" +
+      recentHtml +
+      '<div class="home-note">' +
+        "<div><b>数据来源</b>服务端调用维基百科公开接口，本地不存条目。</div>" +
+        "<div><b>缓存</b>条目一小时、搜索五分钟，尽量不打扰上游。</div>" +
+        "<div><b>版权</b>文字依 CC BY-SA 4.0，名称与标志为维基媒体基金会商标。</div>" +
+      "</div>";
+  }
+
+  async function renderArticle(title) {
+    setTitle(title);
+    layout.classList.remove("single");
+    panel.innerHTML = '<div class="state"><span class="dash"></span> 正在取「' + esc(title) + '」…</div>';
+
+    var data;
+    try {
+      data = await getJSON(apiUrl({ title: title }));
+    } catch (error) {
+      if (error.status === 404) {
+        showState(
+          "<h2>没有这个条目</h2><p>" + esc(langName(lang)) + "维基百科里找不到「" + esc(title) + "」。</p>" +
+          '<p style="margin-top:14px"><a href="/wiki?q=' + encodeURIComponent(title) + '">搜一下这个词</a> · ' +
+          '<a href="https://' + lang + '.wikipedia.org/w/index.php?search=' + encodeURIComponent(title) + '" target="_blank" rel="noopener">去维基站内搜索 ↗</a></p>'
+        );
+        return;
+      }
+      showState(
+        "<h2>取不到条目内容</h2><p>" + esc(error.message || "请求失败") + "</p>" +
+        '<div class="hint">多半是本机访问不了维基百科（需要代理）。线上部署时这段请求在 Vercel 服务器上执行，' +
+        "不受访客所在地网络影响。<br>接口：<code>/api/wiki?title=" + esc(title) + "</code></div>"
+      );
+      return;
+    }
+
+    setTitle(data.title);
+    remember(data.title);
+
+    var meta = [];
+    meta.push("<span>" + esc(langName(lang)) + "维基百科</span>");
+    if (data.revid) meta.push("<span>版本 " + esc(data.revid) + "</span>");
+    meta.push('<a href="' + esc(data.sourceUrl) + '" target="_blank" rel="noopener noreferrer">维基原文 ↗</a>');
+    meta.push('<a href="' + articlePath(data.title) + '">本页链接</a>');
+
+    panel.innerHTML =
+      '<header class="a-head">' +
+        "<h1>" + esc(data.displayTitle || data.title) + "</h1>" +
+        (data.description ? '<p class="desc">' + esc(data.description) + "</p>" : "") +
+        '<div class="meta">' + meta.join("") + "</div>" +
+      "</header>" +
+      '<div class="wiki-body" id="body">' + data.html + "</div>" +
+      '<footer class="a-foot">内容来自维基百科，依 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh" target="_blank" rel="noopener">CC BY-SA 4.0</a> 授权，再分发需署名并以相同方式共享。' +
+      "本站为非官方阅读界面，与维基媒体基金会无关。</footer>";
+
+    buildToc();
+    enhance();
+    window.scrollTo({ top: 0 });
+  }
+
+  async function renderSearch(query) {
+    setTitle("搜索 " + query);
+    layout.classList.add("single");
+    tocBox.hidden = true;
+    panel.innerHTML = '<div class="s-head"><h1>“' + esc(query) + "”</h1><p><span class=\"dash\"></span> 正在搜索…</p></div>";
+
+    var data;
+    try {
+      data = await getJSON(apiUrl({ q: query }));
+    } catch (error) {
+      panel.innerHTML = '<div class="state"><h2>搜索失败</h2><p>' + esc(error.message || "请求失败") + "</p>" +
+        '<div class="hint">本地调试连不上维基属正常；部署后由 Vercel 服务端取数。</div></div>';
+      return;
+    }
+
+    var hits = data.hits || [];
+    var head = '<div class="s-head"><h1>“' + esc(query) + "”</h1><p>" +
+      (hits.length ? "共 " + hits.length + " 条结果 · " + esc(langName(lang)) + "维基百科" : "没有匹配的条目") +
+      "</p></div>";
+
+    if (!hits.length) {
+      panel.innerHTML = head +
+        '<div class="state"><p>换个更短的词试试，或 <a href="https://' + lang + '.wikipedia.org/w/index.php?search=' +
+        encodeURIComponent(query) + '" target="_blank" rel="noopener">直接在维基搜索 ↗</a></p></div>';
+      return;
+    }
+
+    panel.innerHTML = head + hits.map(function (hit) {
+      var meta = [];
+      if (hit.wordcount) meta.push("<span>" + hit.wordcount + " 词</span>");
+      if (hit.timestamp) meta.push("<span>最后编辑 " + esc(hit.timestamp.slice(0, 10)) + "</span>");
+      return '<article class="hit">' +
+        '<h2><a href="' + articlePath(hit.title) + '">' + esc(hit.title) + "</a></h2>" +
+        "<p>" + hit.snippet + "</p>" +
+        '<div class="m">' + meta.join("") + "</div>" +
+      "</article>";
+    }).join("");
+  }
+
+  function route() {
+    var query = (new URLSearchParams(location.search).get("q") || "").trim();
+    var title = pathTitle();
+    if (query) return renderSearch(query);
+    if (title) return renderArticle(title);
+    return renderHome();
+  }
+
+  /* ------------------------------ 搜索建议 ------------------------------ */
+
+  var suggestTimer = null;
+  var suggestIndex = -1;
+  var suggestItems = [];
+
+  function closeSuggest() {
+    suggestBox.hidden = true;
+    suggestIndex = -1;
+  }
+
+  function paintSuggest() {
+    Array.prototype.forEach.call(suggestBox.children, function (node, index) {
+      node.setAttribute("data-on", index === suggestIndex ? "1" : "0");
+    });
+  }
+
+  function showSuggest(titles) {
+    suggestItems = titles;
+    if (!titles.length) return closeSuggest();
+    suggestBox.innerHTML = titles.map(function (title) {
+      return '<button type="button" data-title="' + esc(title) + '">' + esc(title) + "</button>";
+    }).join("");
+    suggestBox.hidden = false;
+    suggestIndex = -1;
+    Array.prototype.forEach.call(suggestBox.children, function (node) {
+      node.onclick = function () {
+        closeSuggest();
+        location.href = articlePath(node.getAttribute("data-title"));
+      };
+    });
+  }
+
+  qInput.addEventListener("input", function () {
+    var value = qInput.value.trim();
+    clearTimeout(suggestTimer);
+    if (value.length < 1) return closeSuggest();
+    suggestTimer = setTimeout(async function () {
+      try {
+        var data = await getJSON(apiUrl({ suggest: value }));
+        if (qInput.value.trim() === value) showSuggest(data.titles || []);
+      } catch (e) {}
+    }, 200);
+  });
+
+  qInput.addEventListener("keydown", function (event) {
+    if (suggestBox.hidden) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      suggestIndex = (suggestIndex + 1) % suggestBox.children.length;
+      paintSuggest();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      suggestIndex = suggestIndex <= 0 ? suggestBox.children.length - 1 : suggestIndex - 1;
+      paintSuggest();
+    } else if (event.key === "Escape") {
+      closeSuggest();
+    } else if (event.key === "Enter" && suggestIndex >= 0) {
+      event.preventDefault();
+      location.href = articlePath(suggestItems[suggestIndex]);
+    }
+  });
+
+  document.addEventListener("mousedown", function (event) {
+    if (!suggestBox.hidden && !event.target.closest(".search")) closeSuggest();
+  });
+
+  $("#search-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var value = qInput.value.trim();
+    if (!value) return;
+    closeSuggest();
+    location.href = "/wiki?q=" + encodeURIComponent(value);
+  });
+
+  $("#random").onclick = async function () {
+    var button = this;
+    button.disabled = true;
+    try {
+      var data = await getJSON(apiUrl({ random: "1" }));
+      if (data.title) location.href = articlePath(data.title);
+    } catch (e) {
+      alert("随机条目获取失败：" + (e.message || "网络错误"));
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  route();
+})();
+</script>
+</body>
+</html>

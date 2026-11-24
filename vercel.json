@@ -2,9 +2,6 @@
   "functions": {
     "api/**/*.js": {
       "maxDuration": 60
-    },
-    "api/index.py": {
-      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -13,6 +10,12 @@
     { "source": "/memory/", "destination": "/memory/index.html" },
     { "source": "/chatroom", "destination": "/chatroom.html" },
     { "source": "/chatroom/", "destination": "/chatroom.html" },
+    { "source": "/openwebui", "destination": "/api/openwebui" },
+    { "source": "/openwebui/", "destination": "/api/openwebui" },
+    { "source": "/chat.html", "destination": "/api/openwebui" },
+    { "source": "/wiki", "destination": "/wiki.html" },
+    { "source": "/wiki/", "destination": "/wiki.html" },
+    { "source": "/wiki/:path*", "destination": "/wiki.html" },
     { "source": "/words/api/:path*", "destination": "/api/index.py" },
     { "source": "/words", "destination": "/api/index.py" },
     { "source": "/words/", "destination": "/api/index.py" },

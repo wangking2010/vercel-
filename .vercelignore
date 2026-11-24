@@ -10,3 +10,9 @@ memory-box/tests
 __pycache__
 *.pyc
 app/data
+
+# 独立 Docker 部署材料不作为小站的静态资源发布
+openwebui-standalone/
+
+# 生图数据库迁移只给管理员在 SQL Editor 执行
+supabase/image-studio.sql
