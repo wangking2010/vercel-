@@ -30,15 +30,15 @@
     const style = document.createElement("style");
     style.id = "home-modules-css";
     style.textContent =
-      ".hm-card h2{font-family:SimHei,sans-serif;font-size:17px;letter-spacing:2px;margin-bottom:12px}" +
+      ".hm-card h2{font-family:var(--font-ui);font-size:17px;letter-spacing:2px;margin-bottom:12px}" +
       ".hm-body{min-height:20px}" +
       ".hm-row{display:flex;justify-content:space-between;gap:10px;color:var(--ink-soft);font-size:14.5px;padding:7px 0;border-bottom:1px dashed var(--line)}" +
       ".hm-row:last-child{border-bottom:none}" +
-      ".hm-accent{color:var(--accent);font-family:SimHei,sans-serif}" +
+      ".hm-accent{color:var(--accent);font-family:var(--font-ui)}" +
       ".hm-more{color:var(--muted);font-size:12.5px;margin-top:8px}" +
       ".hm-city{color:var(--muted);font-size:13px;margin-bottom:8px}" +
       ".hm-loading{color:var(--muted);font-size:14px;line-height:2}" +
-      ".cal-title{font-family:SimHei,sans-serif;letter-spacing:2px;margin-bottom:10px;color:var(--ink)}" +
+      ".cal-title{font-family:var(--font-ui);letter-spacing:2px;margin-bottom:10px;color:var(--ink)}" +
       ".cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}" +
       ".cal-head{color:var(--muted);font-size:12px;padding:4px 0}" +
       ".cal-day{padding:6px 0;border-radius:7px;color:var(--ink-soft)}" +
@@ -235,7 +235,7 @@
         '<input id="event-date" type="date" style="flex:1.4;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px">' +
         '<button class="mini" id="event-add">＋ 添加</button></div>' +
         '<div class="row-btns" style="display:flex;gap:10px;margin-top:20px">' +
-        '<button class="btn-primary" id="home-save" style="flex:1;padding:10px 0;border-radius:9px;border:none;cursor:pointer;font-family:SimHei,sans-serif;letter-spacing:2px">保存</button></div>' +
+        '<button class="btn-primary" id="home-save" style="flex:1;padding:10px 0;border-radius:9px;border:none;cursor:pointer;font-family:var(--font-ui);letter-spacing:2px">保存</button></div>' +
         "</div></div>";
       document.body.appendChild(mask);
       mask.addEventListener("click", e => { if (e.target === mask) mask.classList.remove("show"); });

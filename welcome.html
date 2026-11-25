@@ -12,19 +12,19 @@
 <style>
   /* ================= 本页独立配色：白底 · 靛蓝主色 ================= */
   :root {
-    color-scheme: light;
-    --w-ink: #171b26;
-    --w-ink-soft: #4b5265;
-    --w-muted: #7a8194;
-    --w-line: #e5e8ef;
-    --w-accent: #3b5bdb;
-    --w-accent-2: #7048e8;
-    --w-accent-ink: #ffffff;
-    --w-accent-soft: rgba(59, 91, 219, .09);
-    --w-panel: rgba(255, 255, 255, .86);
-    --w-shadow: 0 10px 34px rgba(23, 27, 38, .10);
+    /* 全部映射到 assets/theme.css 的液态玻璃令牌，本页不再自带调色板 */
+    --w-ink: var(--ink);
+    --w-ink-soft: var(--ink-soft);
+    --w-muted: var(--muted);
+    --w-line: var(--line);
+    --w-accent: var(--accent);
+    --w-accent-2: var(--accent-2);
+    --w-accent-ink: var(--accent-ink);
+    --w-accent-soft: var(--accent-soft);
+    --w-panel: var(--glass);
+    --w-shadow: var(--shadow-soft);
   }
-  html { background: #ffffff; }   /* 白底画在根画布，不会盖住粒子层 */
+  html { background: #f2f4fa; }   /* 画在根画布，不会盖住粒子层 */
   body {
     background: transparent;      /* body 不能有背景，否则会盖住负 z-index 的背景层 */
     color: var(--w-ink); overflow-x: hidden;
@@ -35,10 +35,10 @@
   #aurora {
     position: fixed; inset: -12%; z-index: -2; filter: blur(52px); opacity: .95;
     background:
-      radial-gradient(46vw 46vw at 22% 28%, rgba(59, 91, 219, .42), transparent 64%),
-      radial-gradient(40vw 40vw at 80% 20%, rgba(112, 72, 232, .36), transparent 64%),
-      radial-gradient(44vw 44vw at 68% 82%, rgba(18, 184, 182, .34), transparent 64%),
-      radial-gradient(40vw 40vw at 14% 76%, rgba(240, 100, 130, .28), transparent 64%);
+      radial-gradient(46vw 46vw at 22% 28%, rgba(150, 172, 255, .34), transparent 64%),
+      radial-gradient(40vw 40vw at 80% 20%, rgba(203, 165, 255, .30), transparent 64%),
+      radial-gradient(44vw 44vw at 68% 82%, rgba(140, 226, 214, .30), transparent 64%),
+      radial-gradient(40vw 40vw at 14% 76%, rgba(255, 205, 172, .30), transparent 64%);
     animation: auroraShift 22s ease-in-out infinite alternate;
   }
   @keyframes auroraShift {
@@ -94,8 +94,8 @@
   }
   @keyframes artLine { from { transform: scaleX(.55); opacity: .6; } to { transform: scaleX(1); opacity: 1; } }
   .site-en {
-    font-family: "SimHei", sans-serif; font-size: 11px; letter-spacing: 7px;
-    color: #9aa1b5; text-transform: uppercase; margin-bottom: 16px; padding-left: 7px;
+    font-family: var(--font-ui); font-size: 11px; letter-spacing: 7px;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 16px; padding-left: 7px;
   }
   .hero .typing {
     font-size: 15px; color: var(--w-muted); min-height: 30px; margin-bottom: 26px;
@@ -107,43 +107,33 @@
   @keyframes blink { 50% { opacity: 0; } }
 
   /* 登录 / 注册卡：主角 */
-  .auth-box {
-    width: min(430px, 92vw); text-align: left;
-    background: rgba(255, 255, 255, .92); border: 1px solid var(--w-line);
-    border-radius: 18px; padding: 26px 28px 24px;
-    box-shadow: 0 18px 60px rgba(59, 91, 219, .16), var(--w-shadow);
-    backdrop-filter: blur(6px);
-    animation: cardFloat 5s ease-in-out infinite;
-  }
-  @keyframes cardFloat {
-    0%, 100% { transform: translateY(0); box-shadow: 0 18px 60px rgba(59,91,219,.16); }
-    50%      { transform: translateY(-7px); box-shadow: 0 28px 70px rgba(59,91,219,.22); }
-  }
+  /* 登录 / 注册卡：尺寸在这里定，玻璃质感见文末「液态玻璃覆盖层」 */
+  .auth-box { width: min(430px, 92vw); text-align: left; }
   .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
   .tab {
     flex: 1; padding: 9px 0; border-radius: 9px; border: 1px solid var(--w-line);
     background: none; color: var(--w-muted); cursor: pointer;
-    font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 3px; transition: all .25s;
+    font-family: var(--font-ui); font-size: 14px; letter-spacing: 3px; transition: all .25s;
   }
   .tab.on { border-color: var(--w-accent); color: var(--w-accent); background: var(--w-accent-soft); }
   .field { margin-bottom: 13px; }
   .field label { display: block; color: var(--w-muted); font-size: 13px; margin-bottom: 5px; }
   .field input, .field select {
-    width: 100%; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--w-line);
-    background: #fff; color: var(--w-ink); font: inherit; font-size: 14.5px; outline: none;
+    width: 100%; padding: 10px 13px; border-radius: var(--radius-md); border: 1px solid var(--w-line);
+    background: var(--field); color: var(--w-ink); font: inherit; font-size: 14.5px; outline: none;
     transition: border-color .25s, box-shadow .25s;
   }
   .field input:focus, .field select:focus {
     border-color: var(--w-accent); box-shadow: 0 0 0 3px var(--w-accent-soft);
   }
-  .errline { color: #d6336c; font-size: 13px; min-height: 18px; margin: 6px 0; }
+  .errline { color: var(--err); font-size: 13px; min-height: 18px; margin: 6px 0; }
   .row-btns { display: flex; gap: 10px; }
   .row-btns button {
     flex: 1; padding: 11px 0; border-radius: 10px; cursor: pointer;
-    font-family: "SimHei", sans-serif; font-size: 15px; letter-spacing: 2px; border: none;
+    font-family: var(--font-ui); font-size: 15px; letter-spacing: 2px; border: none;
     background: linear-gradient(135deg, var(--w-accent), var(--w-accent-2));
     color: var(--w-accent-ink); transition: transform .2s, filter .2s, box-shadow .2s;
-    box-shadow: 0 6px 18px rgba(59, 91, 219, .3);
+    box-shadow: 0 10px 24px var(--accent-soft), inset 0 1px 0 rgba(255,255,255,.3);
   }
   .row-btns button:hover { transform: translateY(-2px); filter: brightness(1.06); }
   .hint { color: var(--w-muted); font-size: 12.5px; line-height: 1.8; margin-top: 13px; }
@@ -159,9 +149,9 @@
   .content-tools .tip { font-size: 12.5px; color: var(--w-muted); letter-spacing: .5px; }
   .tool-btn {
     -webkit-appearance: none; appearance: none;
-    border: 1px solid var(--w-line); background: #fff; color: var(--w-ink-soft);
+    border: 1px solid var(--w-line); background: var(--glass-dim); color: var(--w-ink-soft);
     border-radius: 999px; padding: 6px 14px; font-size: 12.5px; cursor: pointer;
-    font-family: "SimHei", sans-serif; letter-spacing: 1px; transition: all .2s;
+    font-family: var(--font-ui); letter-spacing: 1px; transition: all .2s;
   }
   .tool-btn:hover { border-color: var(--w-accent); color: var(--w-accent); }
 
@@ -179,16 +169,16 @@
     -webkit-background-clip: text; background-clip: text; flex: none;
   }
   .sec-head h2 {
-    font-family: "SimHei", sans-serif; font-size: 18px; letter-spacing: 3px;
+    font-family: var(--font-ui); font-size: 18px; letter-spacing: 3px;
     margin: 0; color: var(--w-ink); flex: none;
   }
   .sec-head .en {
-    font-family: "SimHei", sans-serif; font-size: 9.5px; letter-spacing: 3px;
-    color: #a8aec0; text-transform: uppercase; margin-left: 2px; flex: none;
+    font-family: var(--font-ui); font-size: 9.5px; letter-spacing: 3px;
+    color: var(--muted); text-transform: uppercase; margin-left: 2px; flex: none;
   }
   .sec-head .rule {
     flex: 1; height: 1px; margin-left: 4px;
-    background: linear-gradient(90deg, #d9dde8, rgba(217, 221, 232, 0));
+    background: linear-gradient(90deg, var(--line), rgba(217, 221, 232, 0));
   }
 
   .acc {
@@ -201,55 +191,55 @@
     width: 100%; display: flex; align-items: center; gap: 11px;
     padding: 17px 20px; background: none; border: 0; cursor: pointer; text-align: left; font: inherit;
   }
-  .acc-head .count { margin-left: auto; font-size: 11.5px; color: #a8aec0; letter-spacing: 1px; flex: none; }
+  .acc-head .count { margin-left: auto; font-size: 11.5px; color: var(--muted); letter-spacing: 1px; flex: none; }
   .acc-head .chev {
     width: 22px; height: 22px; border-radius: 50%; flex: none;
     display: flex; align-items: center; justify-content: center;
-    color: #9aa1b5; font-size: 10px; transition: transform .35s, background .25s, color .25s;
+    color: var(--muted); font-size: 10px; transition: transform .35s, background .25s, color .25s;
   }
   .acc.open .chev { transform: rotate(180deg); background: var(--w-accent-soft); color: var(--w-accent); }
   .acc-body { max-height: 0; overflow: hidden; transition: max-height .5s cubic-bezier(.2, .8, .2, 1); }
   .acc.open .acc-body { max-height: 6000px; }
   .acc-inner { padding: 2px 22px 20px; }
   .acc-inner .lead {
-    font-size: 15px; color: #5a6274; line-height: 1.95; margin: 0 0 14px;
+    font-size: 15px; color: var(--ink-soft); line-height: 1.95; margin: 0 0 14px;
     border-left: 2px solid rgba(59, 91, 219, .28); padding-left: 12px;
   }
   .acc-inner p {
-    font-size: 14.8px; line-height: 2.05; color: #3f4657; margin: 0 0 13px;
+    font-size: 14.8px; line-height: 2.05; color: var(--ink-soft); margin: 0 0 13px;
     text-align: justify; text-justify: inter-ideograph;
   }
   .acc-inner p:last-child { margin-bottom: 0; }
-  .qa { padding: 13px 0; border-top: 1px dashed #e9ecf3; }
+  .qa { padding: 13px 0; border-top: 1px dashed var(--line); }
   .qa:first-child { border-top: 0; padding-top: 0; }
   .qa .q {
-    font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: .5px;
-    color: #22293a; margin-bottom: 6px; display: flex; gap: 8px; align-items: baseline;
+    font-family: var(--font-ui); font-size: 14px; letter-spacing: .5px;
+    color: var(--ink); margin-bottom: 6px; display: flex; gap: 8px; align-items: baseline;
   }
   .qa .q i { font-style: normal; color: var(--w-accent); font-family: "Baskerville", serif; font-size: 13px; }
-  .qa .a { font-size: 14.2px; line-height: 1.95; color: #4b5265; text-align: justify; }
+  .qa .a { font-size: 14.2px; line-height: 1.95; color: var(--ink-soft); text-align: justify; }
   .acc-inner a { color: var(--w-accent); text-decoration: none; border-bottom: 1px dashed rgba(59, 91, 219, .5); }
 
   /* 版本更新 */
-  .log-item { display: grid; grid-template-columns: 104px 1fr; gap: 18px; padding: 15px 0; border-top: 1px dashed #e9ecf3; }
+  .log-item { display: grid; grid-template-columns: 104px 1fr; gap: 18px; padding: 15px 0; border-top: 1px dashed var(--line); }
   .log-item:first-child { border-top: 0; padding-top: 2px; }
   .log-meta .ver { font-family: "Baskerville", "Times New Roman", serif; font-style: italic; font-size: 18px; color: var(--w-accent); }
-  .log-meta .date { font-size: 11.5px; color: #9aa1b5; letter-spacing: .5px; margin-top: 3px; }
-  .log-main h4 { margin: 0 0 7px; font-family: "SimHei", sans-serif; font-size: 14.5px; letter-spacing: 1px; color: #22293a; }
+  .log-meta .date { font-size: 11.5px; color: var(--muted); letter-spacing: .5px; margin-top: 3px; }
+  .log-main h4 { margin: 0 0 7px; font-family: var(--font-ui); font-size: 14.5px; letter-spacing: 1px; color: var(--ink); }
   .log-main ul { margin: 0; padding-left: 16px; }
-  .log-main li { font-size: 13.8px; line-height: 1.9; color: #4b5265; margin-bottom: 3px; text-align: justify; }
+  .log-main li { font-size: 13.8px; line-height: 1.9; color: var(--ink-soft); margin-bottom: 3px; text-align: justify; }
   @media (max-width: 620px) { .log-item { grid-template-columns: 1fr; gap: 6px; } }
 
   /* 管理员工具条 / 编辑面板 */
   .admin-bar {
     position: fixed; top: 14px; right: 16px; z-index: 150; display: none; gap: 4px;
-    background: rgba(255, 255, 255, .94); border: 1px solid var(--w-line);
+    background: var(--glass-strong); border: 1px solid var(--w-line);
     border-radius: 999px; padding: 5px; box-shadow: 0 10px 30px rgba(23, 27, 38, .14);
   }
   .admin-bar.on { display: flex; }
   .admin-bar button {
     border: 0; background: none; padding: 6px 13px; border-radius: 999px; cursor: pointer;
-    font-family: "SimHei", sans-serif; font-size: 12.5px; letter-spacing: 1px; color: var(--w-ink-soft);
+    font-family: var(--font-ui); font-size: 12.5px; letter-spacing: 1px; color: var(--w-ink-soft);
   }
   .admin-bar button:hover { background: var(--w-accent-soft); color: var(--w-accent); }
   .editor {
@@ -258,27 +248,89 @@
   }
   .editor.on { display: flex; }
   .editor-card {
-    width: min(820px, 96vw); max-height: 90vh; overflow: auto; background: #fff;
+    width: min(820px, 96vw); max-height: 90vh; overflow: auto; background: var(--glass-strong);
     border-radius: 16px; padding: 22px 24px 18px; box-shadow: 0 30px 90px rgba(23, 27, 38, .3);
   }
-  .editor-card h3 { font-family: "SimHei", sans-serif; font-size: 17px; letter-spacing: 2px; margin: 0 0 4px; }
+  .editor-card h3 { font-family: var(--font-ui); font-size: 17px; letter-spacing: 2px; margin: 0 0 4px; }
   .editor-card .sub { font-size: 12.5px; color: var(--w-muted); margin-bottom: 16px; }
   .edit-sec { border: 1px solid var(--w-line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
   .edit-sec > .row { display: flex; gap: 10px; margin-bottom: 8px; }
   .edit-sec input[type="text"], .edit-sec textarea {
     width: 100%; border: 1px solid var(--w-line); border-radius: 8px; padding: 8px 10px;
-    font: inherit; font-size: 13.5px; color: var(--w-ink); outline: none; background: #fff;
+    font: inherit; font-size: 13.5px; color: var(--w-ink); outline: none; background: var(--field);
   }
   .edit-sec textarea { resize: vertical; line-height: 1.8; }
   .edit-sec input:focus, .edit-sec textarea:focus { border-color: var(--w-accent); }
   .edit-sec label { display: block; font-size: 12px; color: var(--w-muted); margin: 8px 0 4px; }
   .edit-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
-  .edit-foot button { border: 0; border-radius: 9px; padding: 9px 20px; font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 1px; cursor: pointer; }
+  .edit-foot button { border: 0; border-radius: 9px; padding: 9px 20px; font-family: var(--font-ui); font-size: 14px; letter-spacing: 1px; cursor: pointer; }
   .edit-foot .primary { background: linear-gradient(135deg, var(--w-accent), var(--w-accent-2)); color: #fff; }
-  .edit-foot .ghost { background: #f1f3f8; color: var(--w-ink-soft); }
-  .editor-note { font-size: 12.5px; color: #d6336c; min-height: 18px; margin-top: 8px; }
+  .edit-foot .ghost { background: var(--glass-dim); color: var(--w-ink-soft); }
+  .editor-note { font-size: 12.5px; color: var(--err); min-height: 18px; margin-top: 8px; }
 
   footer { text-align: center; color: var(--w-muted); font-size: 12.5px; padding: 26px 0 10px; }
+
+
+  /* ================= 液态玻璃覆盖层（统一观感） ================= */
+  /* 登录卡：整块磨砂玻璃，去掉原来的上下浮动，改成悬停微抬 */
+  .auth-box {
+    background:
+      linear-gradient(158deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, 0) 48%),
+      var(--glass-strong);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    padding: 28px 30px 26px;
+    box-shadow: inset 0 1px 0 var(--line-hi), var(--shadow);
+    -webkit-backdrop-filter: blur(30px) saturate(1.8);
+    backdrop-filter: blur(30px) saturate(1.8);
+    animation: none;
+    transition: transform .3s cubic-bezier(.2,.7,.3,1), box-shadow .3s;
+  }
+  .auth-box:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 var(--line-hi), var(--shadow), 0 24px 60px var(--accent-soft); }
+
+  /* 手风琴：每段都是一片薄玻璃 */
+  .acc {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: inset 0 1px 0 var(--line-hi), var(--shadow-soft);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+  }
+  .acc.open { border-color: var(--accent); box-shadow: inset 0 1px 0 var(--line-hi), var(--shadow); }
+
+  /* 工具条 / 管理员条 / 编辑面板 */
+  .admin-bar { box-shadow: inset 0 1px 0 var(--line-hi), var(--shadow); }
+  .editor { background: rgba(10, 12, 20, .34); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .editor-card {
+    border: 1px solid var(--line); border-radius: var(--radius-xl);
+    box-shadow: inset 0 1px 0 var(--line-hi), var(--shadow);
+    -webkit-backdrop-filter: blur(30px) saturate(1.7);
+    backdrop-filter: blur(30px) saturate(1.7);
+  }
+  .edit-sec { border-radius: var(--radius-md); }
+  .tool-btn { border-radius: var(--radius-pill); }
+  .tab { border-radius: var(--radius-md); }
+
+  /* 标题装饰线与站名渐变，统一到强调色 */
+  .name-row .orn { background: linear-gradient(90deg, transparent, var(--accent-soft)); }
+  .name-row .orn.right { background: linear-gradient(270deg, transparent, var(--accent-soft)); }
+  .name-row .orn::after { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+  .art-name {
+    background: linear-gradient(115deg, var(--accent) 0%, var(--accent-2) 34%, var(--accent) 62%, var(--accent-2) 100%);
+    background-size: 240% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 10px 26px var(--accent-soft));
+  }
+  .art-name::after {
+    background: linear-gradient(90deg, transparent, var(--accent), var(--accent-2), transparent);
+  }
+  .sec-head .mark { background: linear-gradient(180deg, var(--accent), var(--accent-2) 60%, var(--accent)); box-shadow: 0 2px 8px var(--accent-soft); }
+  .sec-head .idx { background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; }
+  .sec-head .rule { background: linear-gradient(90deg, var(--line), transparent); }
+  .acc-inner .lead { border-left-color: var(--accent-soft); }
+  .acc-inner a { border-bottom-color: var(--accent-soft); }
+  .site-en { color: var(--muted); }
 
   /* 滚动进场动画 */
   .reveal { opacity: 0; transform: translateY(30px); transition: opacity .7s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1); }

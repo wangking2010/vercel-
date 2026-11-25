@@ -10,7 +10,8 @@
 <script>
   try {
     var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
-    document.documentElement.dataset.theme = u.theme || "dark";
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = u.theme || (dark ? "dark" : "light");
     if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
   } catch (e) {}
 </script>
@@ -35,8 +36,8 @@
 
 <main class="wrap">
   <header style="padding:46px 0 4px">
-    <div style="font-family:SimHei,sans-serif;color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">DANGER · 摸鱼区</div>
-    <h1 style="font-family:SimHei,sans-serif;letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">小游戏合集</h1>
+    <div style="font-family:var(--font-ui);color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">DANGER · 摸鱼区</div>
+    <h1 style="font-family:var(--font-ui);letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">小游戏合集</h1>
     <p style="color:var(--muted);font-size:15px;margin-top:10px;line-height:1.85">
       从「洛谷用户主页链接详解」里整理出来的 <b id="game-count" style="color:var(--accent)">0</b> 个游戏与娱乐站，全部在新标签页打开。
       分类只是大致归类，有的站点没那么好归类。

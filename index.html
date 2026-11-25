@@ -11,7 +11,8 @@
 <script>
   try {
     var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
-    document.documentElement.dataset.theme = u.theme || "dark";
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = u.theme || (dark ? "dark" : "light");
     if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
   } catch (e) {}
 </script>
@@ -20,10 +21,10 @@
   .hero { padding: 68px 0 10px; }
   .hero .kicker {
     color: var(--accent); letter-spacing: 6px; font-size: 13px;
-    font-family: "SimHei", sans-serif; margin-bottom: 16px;
+    font-family: var(--font-ui); margin-bottom: 16px;
   }
   .hero h1 {
-    font-family: "SimHei", "Noto Serif SC", sans-serif;
+    font-family: var(--font-ui);
     font-size: clamp(34px, 6vw, 56px);
     letter-spacing: 6px; line-height: 1.35; margin-bottom: 18px;
   }
@@ -40,7 +41,7 @@
   /* 每日一句与考试倒计时 */
   .daily-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
   .daily-card { min-width: 0; background: var(--glass); }
-  .daily-card h2 { font-family: "SimHei", sans-serif; font-size: 17px; letter-spacing: 2px; margin-bottom: 10px; }
+  .daily-card h2 { font-family: var(--font-ui); font-size: 17px; letter-spacing: 2px; margin-bottom: 10px; }
   .daily-meta { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
   #daily-quote { color: var(--ink-soft); line-height: 1.9; }
   #exam-status { color: var(--accent); font-size: 18px; overflow-wrap: anywhere; }
@@ -64,7 +65,7 @@
   }
   .fact { flex: 1; text-align: center; }
   .fact + .fact { border-left: 1px solid var(--line); }
-  .fact .n { font-family: "SimHei", sans-serif; font-size: 22px; color: var(--accent); }
+  .fact .n { font-family: var(--font-ui); font-size: 22px; color: var(--accent); }
   .fact .t { color: var(--muted); font-size: 13px; letter-spacing: 1px; }
 
   /* 笔记 */
@@ -113,7 +114,7 @@
     scrollbar-width: none;
   }
   .modal .box::-webkit-scrollbar { display: none; }
-  .modal h3 { font-family: "SimHei", sans-serif; font-size: 17px; letter-spacing: 2px; margin-bottom: 6px; }
+  .modal h3 { font-family: var(--font-ui); font-size: 17px; letter-spacing: 2px; margin-bottom: 6px; }
   .modal .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; line-height: 1.7; }
   .modal label { display: block; font-size: 13.5px; color: var(--muted); margin: 12px 0 5px; }
   .modal input, .modal textarea {
@@ -124,7 +125,7 @@
   .modal input:focus, .modal textarea:focus { border-color: var(--accent); }
   .modal textarea { min-height: 90px; resize: vertical; line-height: 1.7; }
   .modal .row-btns { display: flex; gap: 10px; margin-top: 20px; }
-  .modal .row-btns button { flex: 1; padding: 10px 0; border-radius: 9px; cursor: pointer; font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 1px; }
+  .modal .row-btns button { flex: 1; padding: 10px 0; border-radius: 9px; cursor: pointer; font-family: var(--font-ui); font-size: 14px; letter-spacing: 1px; }
   .btn-primary { background: var(--accent); border: none; color: var(--accent-ink); }
   .btn-line { background: none; border: 1px solid var(--line); color: var(--muted); }
   .btn-line:hover { border-color: var(--accent); color: var(--accent); }
@@ -139,7 +140,7 @@
   .tab {
     flex: 1; padding: 8px 0; border-radius: 8px; border: 1px solid var(--line);
     background: none; color: var(--muted); cursor: pointer;
-    font-family: "SimHei", sans-serif; font-size: 13.5px; letter-spacing: 2px;
+    font-family: var(--font-ui); font-size: 13.5px; letter-spacing: 2px;
   }
   .tab.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
@@ -246,9 +247,11 @@
 
   <section id="notes">
     <div class="sec-head reveal"><span class="num">03</span><h2>学习笔记</h2><span class="rule"></span></div>
-    <div class="notes reveal" id="note-list"></div>
-    <div class="notes-empty reveal" id="note-empty">
-      还没有站内学习笔记。Open WebUI 的对话记录不会自动同步到这里。
+    <div class="panel reveal">
+      <div class="notes" id="note-list"></div>
+      <div class="notes-empty" id="note-empty">
+        还没有站内学习笔记。Open WebUI 的对话记录不会自动同步到这里。
+      </div>
     </div>
   </section>
 
@@ -258,7 +261,7 @@
       <div class="sub" style="color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.9">
         登录后可以留言，内容会永久保存，所有人都能看到。
       </div>
-      <textarea id="gb-input" placeholder="说点什么…（登录后才能发送）" style="width:100%;min-height:88px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.8;outline:none;resize:vertical"></textarea>
+      <textarea id="gb-input" placeholder="说点什么…（登录后才能发送）" style="width:100%;min-height:88px;padding:10px 12px;border-radius:var(--radius-md);border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:14.5px;line-height:1.8;outline:none;resize:vertical"></textarea>
       <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
         <button class="btn-solid" id="gb-send" style="border:none;cursor:pointer">发送留言</button>
         <span id="gb-hint" style="color:var(--muted);font-size:13px"></span>
@@ -269,11 +272,13 @@
 
   <section id="contact">
     <div class="sec-head reveal"><span class="num">04</span><h2>联系我</h2><span class="rule"></span></div>
-    <ul class="contact reveal">
-      <li><a id="c-email" href="#">✉&nbsp; 邮箱</a></li>
-      <li><a id="c-github" href="#" target="_blank" rel="noopener noreferrer">⌨&nbsp; GitHub</a></li>
-      <li><a id="c-forum" href="#" target="_blank" rel="noopener noreferrer">※&nbsp; 我的论坛</a></li>
-    </ul>
+    <div class="panel reveal">
+      <ul class="contact">
+        <li><a id="c-email" href="#">✉&nbsp; 邮箱</a></li>
+        <li><a id="c-github" href="#" target="_blank" rel="noopener noreferrer">⌨&nbsp; GitHub</a></li>
+        <li><a id="c-forum" href="#" target="_blank" rel="noopener noreferrer">※&nbsp; 我的论坛</a></li>
+      </ul>
+    </div>
   </section>
 </main>
 
@@ -356,6 +361,8 @@
 <script src="assets/cloud.js"></script>
 <script src="assets/theme.js"></script>
 <script src="assets/home-modules.js"></script>
+<!-- 看板娘（Live2D 形象 + 聊天，复用 /api/chat，需记忆宝登录） -->
+<script src="assets/live2d-girl.js" defer></script>
 <script>
 /* ================= 站内身份（记忆宝账号） ================= */
 document.addEventListener("mb-session", e => {

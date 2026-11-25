@@ -10,7 +10,8 @@
 <script>
   try {
     var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
-    document.documentElement.dataset.theme = u.theme || "dark";
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = u.theme || (dark ? "dark" : "light");
     if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
   } catch (e) {}
 </script>
@@ -26,7 +27,7 @@
     width: 38px; height: 38px; flex: 0 0 38px; border-radius: 9px;
     display: flex; align-items: center; justify-content: center;
     background: var(--accent-soft); color: var(--accent);
-    font-size: 17px; font-family: SimHei, sans-serif;
+    font-size: 17px; font-family: var(--font-ui);
   }
   .file-main { flex: 1; min-width: 0; }
   .file-name {
@@ -36,7 +37,7 @@
   .file-act { display: flex; gap: 8px; flex: 0 0 auto; }
   .mini-btn {
     font-family: inherit; font-size: 13px; cursor: pointer;
-    padding: 5px 12px; border-radius: 6px;
+    padding: 6px 13px; border-radius: var(--radius-pill);
     background: none; border: 1px solid var(--line); color: var(--muted);
     transition: all .2s;
   }
@@ -44,14 +45,16 @@
   .mini-btn.danger:hover { color: #e2685f; border-color: #e2685f; }
 
   .drop {
-    border: 1.5px dashed var(--line); border-radius: 14px;
+    border: 1.5px dashed var(--line); border-radius: var(--radius-lg);
+    background: var(--glass-dim);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     padding: 34px 20px; text-align: center; cursor: pointer;
     transition: all .22s; margin-bottom: 18px;
   }
   .drop:hover, .drop.over {
     border-color: var(--accent); background: var(--accent-soft);
   }
-  .drop .big { font-family: SimHei, sans-serif; letter-spacing: 3px; font-size: 17px; color: var(--ink); }
+  .drop .big { font-family: var(--font-ui); letter-spacing: 3px; font-size: 17px; color: var(--ink); }
   .drop .sub { color: var(--muted); font-size: 13.5px; margin-top: 8px; line-height: 1.8; }
 
   .usage { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 13.5px; }
@@ -106,8 +109,8 @@
 
 <main class="wrap">
   <header style="padding:46px 0 6px">
-    <div style="font-family:SimHei,sans-serif;color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">STORAGE · 私人空间</div>
-    <h1 style="font-family:SimHei,sans-serif;letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">文件柜</h1>
+    <div style="font-family:var(--font-ui);color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">STORAGE · 私人空间</div>
+    <h1 style="font-family:var(--font-ui);letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">文件柜</h1>
     <p style="color:var(--muted);font-size:15px;margin-top:10px;line-height:1.85">
       任何格式都能放：图片、PDF、Word、压缩包、代码、音频……存在云端，<b style="color:var(--accent)">只有你自己能看到和下载</b>，换电脑登录同一个账号照样在。
     </p>
@@ -116,7 +119,7 @@
   <!-- 需要登录 -->
   <section id="need-login" class="panel" style="display:none;padding:26px 22px;margin-bottom:20px">
     <div class="loginbox">
-      <div style="font-family:SimHei,sans-serif;letter-spacing:2px;margin-bottom:6px">登录后使用</div>
+      <div style="font-family:var(--font-ui);letter-spacing:2px;margin-bottom:6px">登录后使用</div>
       <div style="color:var(--muted);font-size:13.5px;margin-bottom:16px;line-height:1.8">
         文件柜按账号隔离，登录才能上传与查看。
       </div>

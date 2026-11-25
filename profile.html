@@ -8,7 +8,8 @@
 <script>
   try {
     var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
-    document.documentElement.dataset.theme = u.theme || "dark";
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = u.theme || (dark ? "dark" : "light");
     if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
   } catch (e) {}
 </script>
@@ -18,31 +19,27 @@
   .wrap { max-width: 880px; margin: 0 auto; padding: 40px 22px 90px; }
   .sec-head { display: flex; align-items: baseline; gap: 14px; margin: 46px 0 22px; }
   .sec-head:first-child { margin-top: 0; }
-  .sec-head .num { font-family: "SimHei", sans-serif; color: var(--accent); font-size: 14px; letter-spacing: 2px; }
-  .sec-head h2 { font-family: "SimHei", sans-serif; font-size: 22px; letter-spacing: 4px; }
+  .sec-head .num { font-family: var(--font-ui); color: var(--accent); font-size: 14px; letter-spacing: 2px; }
+  .sec-head h2 { font-family: var(--font-ui); font-size: 22px; letter-spacing: 4px; }
   .sec-head .rule { flex: 1; height: 1px; background: var(--line); }
-  .panel {
-    background: var(--glass); border: 1px solid var(--line); border-radius: 16px;
-    padding: 24px 28px; box-shadow: var(--shadow);
-  }
   .id-card { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
   .avatar {
     width: 64px; height: 64px; border-radius: 50%; flex: none;
     display: flex; align-items: center; justify-content: center;
     background: var(--accent-soft); color: var(--accent);
-    font-family: "SimHei", sans-serif; font-size: 26px; border: 1px solid var(--accent);
+    font-family: var(--font-ui); font-size: 26px; border: 1px solid var(--accent);
   }
-  .id-name { font-family: "SimHei", sans-serif; font-size: 20px; letter-spacing: 2px; }
+  .id-name { font-family: var(--font-ui); font-size: 20px; letter-spacing: 2px; }
   .id-meta { color: var(--muted); font-size: 13.5px; margin-top: 4px; line-height: 1.9; }
   .field label { display: block; color: var(--muted); font-size: 13px; margin: 14px 0 5px; }
   .field input, .field textarea {
-    width: 100%; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line);
-    background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; outline: none;
+    width: 100%; padding: 9px 12px; border-radius: var(--radius-md); border: 1px solid var(--line);
+    background: var(--field); color: var(--ink); font: inherit; font-size: 14.5px; outline: none;
   }
   .field input:focus, .field textarea:focus { border-color: var(--accent); }
   .field textarea { min-height: 74px; resize: vertical; line-height: 1.8; }
   .row-btns { display: flex; gap: 10px; margin-top: 16px; }
-  .row-btns button { padding: 9px 22px; border-radius: 9px; cursor: pointer; font-family: "SimHei", sans-serif; font-size: 14px; letter-spacing: 1px; border: none; }
+  .row-btns button { padding: 9px 22px; border-radius: 9px; cursor: pointer; font-family: var(--font-ui); font-size: 14px; letter-spacing: 1px; border: none; }
   .btn-primary { background: var(--accent); color: var(--accent-ink); }
   .btn-line { background: none; border: 1px solid var(--line) !important; color: var(--muted); }
   .feedback { color: var(--muted); font-size: 13px; margin-top: 10px; min-height: 18px; }
@@ -54,7 +51,7 @@
   .bar .track { height: 12px; border-radius: 999px; background: var(--code-bg); overflow: hidden; border: 1px solid var(--line); }
   .bar .fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #e0b06a); width: 0; transition: width 1s cubic-bezier(.2,.8,.2,1); }
   .bar.warn .fill { background: linear-gradient(90deg, #e07b6a, #ef4444); }
-  .pct { color: var(--accent); font-family: "SimHei", sans-serif; }
+  .pct { color: var(--accent); font-family: var(--font-ui); }
   .pct-warn { color: var(--err) !important; }
   .secret-status { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13.5px; color: var(--muted); }
   .dot-ok { width: 9px; height: 9px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px rgba(52,211,153,.7); }

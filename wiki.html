@@ -6,41 +6,19 @@
 <meta name="color-scheme" content="dark light">
 <meta name="robots" content="noindex, nofollow">
 <title>维基阅读</title>
+  <link rel="stylesheet" href="assets/theme.css">
+
 <style>
-  :root[data-theme="dark"] {
-    --bg: #101116;
-    --panel: rgba(22, 24, 30, .66);
-    --panel-solid: #171920;
-    --raise: rgba(255, 255, 255, .05);
-    --ink: #ecebe7;
-    --ink-soft: #cfcdc7;
-    --muted: #a3a19a;
-    --line: rgba(255, 255, 255, .12);
-    --accent: #d4a259;
-    --accent-ink: #14100a;
-    --accent-soft: rgba(212, 162, 89, .14);
-    --err: #e07b6a;
-    --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  /* 颜色统一由 assets/theme.css 的液态玻璃令牌提供，这里只做旧变量名映射 */
+  :root {
+    --bg: transparent;
+    --panel: var(--glass);
+    --panel-solid: var(--glass-strong);
+    --raise: var(--field);
     --img-dim: .92;
   }
-  :root[data-theme="light"] {
-    --bg: #f6f3ec;
-    --panel: rgba(255, 255, 255, .74);
-    --panel-solid: #fffdf8;
-    --raise: rgba(0, 0, 0, .035);
-    --ink: #2c2a25;
-    --ink-soft: #4a473f;
-    --muted: #83806f;
-    --line: rgba(0, 0, 0, .12);
-    --accent: #a3691c;
-    --accent-ink: #fff8ec;
-    --accent-soft: rgba(163, 105, 28, .12);
-    --err: #b04a3a;
-    --shadow: 0 18px 50px rgba(60, 50, 30, .16);
-    --img-dim: 1;
-  }
-
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root[data-theme="light"] { --img-dim: 1; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
   body {
     font-family: "KaiTi", "楷体", "STKaiti", "Noto Serif SC", serif;
     font-size: 16.5px;
@@ -77,15 +55,15 @@
   }
   .bar .back:hover { color: var(--accent); text-decoration: none; border-color: var(--line); }
   .bar .mark {
-    font-family: "SimHei", "Noto Sans SC", sans-serif; font-size: 15px;
+    font-family: var(--font-ui); font-size: 15px;
     letter-spacing: 2px; white-space: nowrap;
   }
   .bar .mark b {
-    background: linear-gradient(115deg, #7d9bff, #b197fc 55%, #3bc9db);
+    background: linear-gradient(115deg, var(--accent), var(--accent-2) 55%, var(--accent));
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   [data-theme="light"] .bar .mark b {
-    background: linear-gradient(115deg, #3b5bdb, #7048e8 55%, #12b8b6);
+    background: linear-gradient(115deg, var(--accent), var(--accent-2) 55%, var(--accent));
     -webkit-background-clip: text; background-clip: text;
   }
   .search { position: relative; flex: 1; min-width: 180px; max-width: 520px; }
@@ -129,10 +107,8 @@
   .layout { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 30px; align-items: start; }
   .layout.single { display: block; max-width: 780px; margin: 0 auto; }
 
-  .panel {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
-    box-shadow: var(--shadow); padding: 30px 34px;
-  }
+  /* 玻璃面板统一由 assets/theme.css 提供，这里只放大内边距 */
+  .panel { padding: 30px 34px; }
 
   /* ---------- 目录 ---------- */
   .toc {
@@ -141,7 +117,7 @@
     max-height: calc(100vh - 110px); overflow-y: auto;
   }
   .toc .label {
-    font-family: "SimHei", sans-serif; font-size: 11.5px; letter-spacing: .18em;
+    font-family: var(--font-ui); font-size: 11.5px; letter-spacing: .18em;
     color: var(--muted); margin-bottom: 10px;
   }
   .toc ol { list-style: none; }
@@ -160,7 +136,7 @@
   /* ---------- 条目头 ---------- */
   .a-head { border-bottom: 1px dashed var(--line); padding-bottom: 16px; margin-bottom: 22px; }
   .a-head h1 {
-    font-family: "SimHei", "Noto Sans SC", sans-serif; font-size: 30px;
+    font-family: var(--font-ui); font-size: 30px;
     line-height: 1.35; letter-spacing: .02em; font-weight: 600;
   }
   .a-head .desc { color: var(--ink-soft); font-size: 14.5px; margin-top: 6px; }
@@ -175,14 +151,14 @@
   .wiki-body { font-size: 17px; line-height: 1.95; overflow-wrap: break-word; }
   .wiki-body p { margin-bottom: 1em; }
   .wiki-body a { color: var(--accent); border-bottom: 1px solid rgba(212, 162, 89, .32); }
-  [data-theme="light"] .wiki-body a { border-bottom-color: rgba(163, 105, 28, .3); }
+  [data-theme="light"] .wiki-body a { border-bottom-color: var(--accent-soft); }
   .wiki-body a:hover { text-decoration: none; border-bottom-color: var(--accent); }
   .wiki-body a[target="_blank"]::after {
     content: "↗"; font-size: .64em; vertical-align: super; margin-left: 2px; color: var(--muted); border: 0;
   }
 
   .wiki-body h1, .wiki-body h2, .wiki-body h3, .wiki-body h4, .wiki-body h5, .wiki-body h6 {
-    font-family: "SimHei", "Noto Sans SC", sans-serif; font-weight: 600; line-height: 1.45;
+    font-family: var(--font-ui); font-weight: 600; line-height: 1.45;
     color: var(--ink); scroll-margin-top: 80px;
   }
   .wiki-body h2 { font-size: 19px; margin: 1.9em 0 .7em; padding-left: 11px; border-left: 3px solid var(--accent); letter-spacing: .04em; }
@@ -206,7 +182,7 @@
   .wiki-body figure, .wiki-body .thumb { margin: 1.2em 0; max-width: 100%; }
   .wiki-body figcaption, .wiki-body .thumbcaption {
     font-size: 12.5px; color: var(--muted); line-height: 1.65; margin-top: 6px;
-    font-family: "SimHei", sans-serif;
+    font-family: var(--font-ui);
   }
   .wiki-body .thumbinner { max-width: 100% !important; border: 0; background: transparent; padding: 0; }
 
@@ -220,7 +196,7 @@
   .wiki-body .infobox, .wiki-body .infobox_v2 {
     float: right; width: 296px; margin: 0 0 18px 26px; padding: 0; overflow: hidden;
     border: 1px solid var(--line); border-radius: 10px; background: var(--raise);
-    font-family: "SimHei", "Microsoft YaHei", system-ui, sans-serif; font-size: 13px; line-height: 1.6;
+    font-family: var(--font-ui); font-size: 13px; line-height: 1.6;
   }
   .wiki-body .infobox th, .wiki-body .infobox td,
   .wiki-body .infobox_v2 th, .wiki-body .infobox_v2 td {
@@ -237,7 +213,7 @@
   /* 一般表格 */
   .wiki-body table:not(.infobox):not(.infobox_v2) {
     border-collapse: collapse; margin: 1.2em 0; max-width: 100%; display: block; overflow-x: auto;
-    font-family: "SimHei", "Microsoft YaHei", system-ui, sans-serif; font-size: 13.5px; line-height: 1.65;
+    font-family: var(--font-ui); font-size: 13.5px; line-height: 1.65;
   }
   .wiki-body table:not(.infobox):not(.infobox_v2) th,
   .wiki-body table:not(.infobox):not(.infobox_v2) td {
@@ -250,16 +226,16 @@
   .wiki-body sup.reference a { border: 0; padding: 0 1px; }
   .wiki-body .references, .wiki-body .reflist {
     font-size: 13px; line-height: 1.75; color: var(--ink-soft);
-    font-family: "SimHei", "Microsoft YaHei", system-ui, sans-serif;
+    font-family: var(--font-ui);
   }
   .wiki-body .reference-text { font-size: 13px; }
   .wiki-body .navbox, .wiki-body .vertical-navbox {
     border: 1px solid var(--line); border-radius: 8px; margin-top: 1.6em;
-    font-family: "SimHei", sans-serif; font-size: 12.5px;
+    font-family: var(--font-ui); font-size: 12.5px;
   }
   .wiki-body .navbox th, .wiki-body .navbox td { border-bottom: 1px solid var(--line); padding: 5px 9px; }
   .wiki-body .ambox, .wiki-body .mbox, .wiki-body .hatnote {
-    font-family: "SimHei", sans-serif; font-size: 13.5px; color: var(--ink-soft);
+    font-family: var(--font-ui); font-size: 13.5px; color: var(--ink-soft);
   }
   .wiki-body .ambox, .wiki-body .mbox {
     border: 1px solid var(--line); border-left: 3px solid var(--accent);
@@ -281,11 +257,11 @@
   /* ---------- 首页 ---------- */
   .home-hero { text-align: center; padding: 26px 0 8px; }
   .home-hero .kicker {
-    font-family: "SimHei", sans-serif; color: var(--accent);
+    font-family: var(--font-ui); color: var(--accent);
     letter-spacing: 6px; font-size: 12.5px; margin-bottom: 14px;
   }
   .home-hero h1 {
-    font-family: "SimHei", sans-serif; font-size: clamp(28px, 5vw, 40px);
+    font-family: var(--font-ui); font-size: clamp(28px, 5vw, 40px);
     letter-spacing: 6px; line-height: 1.4; margin-bottom: 12px;
   }
   .home-hero p { color: var(--muted); font-size: 15px; max-width: 520px; margin: 0 auto 22px; line-height: 1.9; }
@@ -308,11 +284,11 @@
 
   /* ---------- 搜索结果 ---------- */
   .s-head { border-bottom: 1px dashed var(--line); padding-bottom: 14px; margin-bottom: 6px; }
-  .s-head h1 { font-family: "SimHei", sans-serif; font-size: 21px; font-weight: 600; letter-spacing: .03em; }
+  .s-head h1 { font-family: var(--font-ui); font-size: 21px; font-weight: 600; letter-spacing: .03em; }
   .s-head p { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
   .hit { padding: 15px 0; border-bottom: 1px solid var(--line); }
   .hit:last-child { border-bottom: 0; }
-  .hit h2 { font-family: "SimHei", sans-serif; font-size: 17.5px; font-weight: 600; margin-bottom: 3px; }
+  .hit h2 { font-family: var(--font-ui); font-size: 17.5px; font-weight: 600; margin-bottom: 3px; }
   .hit h2 a { color: var(--accent); }
   .hit p { font-size: 13.5px; color: var(--ink-soft); line-height: 1.8; }
   .hit .m { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 14px; }
@@ -320,7 +296,7 @@
 
   /* ---------- 状态块 ---------- */
   .state { text-align: center; padding: 40px 10px; color: var(--muted); font-size: 14.5px; }
-  .state h2 { font-family: "SimHei", sans-serif; font-size: 19px; color: var(--ink); margin-bottom: 8px; font-weight: 600; }
+  .state h2 { font-family: var(--font-ui); font-size: 19px; color: var(--ink); margin-bottom: 8px; font-weight: 600; }
   .state .hint {
     margin: 18px auto 0; max-width: 520px; text-align: left;
     border: 1px solid var(--line); border-left: 3px solid var(--err);
@@ -358,6 +334,7 @@
 </style>
 </head>
 <body>
+<div id="bg"></div>
 
 <div class="bar">
   <a class="back" href="index.html">← 主页</a>

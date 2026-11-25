@@ -10,7 +10,8 @@
 <script>
   try {
     var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
-    document.documentElement.dataset.theme = u.theme || "dark";
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = u.theme || (dark ? "dark" : "light");
     if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
   } catch (e) {}
 </script>
@@ -18,13 +19,13 @@
   [hidden] { display: none !important; }
   .studio { max-width: 1150px; }
   .studio-hero { padding: clamp(30px, 6vw, 62px) 0 24px; }
-  .studio-kicker { color: var(--accent); font: 13px SimHei, sans-serif; letter-spacing: 3px; margin-bottom: 8px; }
-  .studio-hero h1 { font: 700 clamp(28px, 5vw, 44px)/1.35 SimHei, sans-serif; letter-spacing: 3px; }
+  .studio-kicker { color: var(--accent); font: 13px var(--font-ui); letter-spacing: 3px; margin-bottom: 8px; }
+  .studio-hero h1 { font: 700 clamp(28px, 5vw, 44px)/1.35 var(--font-ui); letter-spacing: 3px; }
   .studio-hero p { color: var(--ink-soft); margin-top: 8px; }
   .studio-nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
   .studio-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
   .studio-panel { min-width: 0; background: var(--glass); padding: clamp(16px, 2.5vw, 24px); }
-  .studio-panel h2 { font: 700 18px/1.5 SimHei, sans-serif; letter-spacing: 1px; }
+  .studio-panel h2 { font: 700 18px/1.5 var(--font-ui); letter-spacing: 1px; }
   .studio-head, .studio-actions, .studio-source { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .studio-head { justify-content: space-between; margin-bottom: 14px; }
   .studio-badge { border: 1px solid var(--line); border-radius: 999px; color: var(--accent); padding: 1px 10px; font-size: 13px; }
@@ -33,7 +34,7 @@
   .studio-field + .studio-field { margin-top: 16px; }
   .studio textarea, .studio select, .studio input[type="file"] {
     display: block; width: 100%; min-width: 0; border: 1px solid var(--line);
-    border-radius: 9px; padding: 9px 10px; background: var(--code-bg); color: var(--ink); font: inherit; font-size: 16px;
+    border-radius: var(--radius-md); padding: 10px 12px; background: var(--field); color: var(--ink); font: inherit; font-size: 16px;
   }
   .studio textarea { min-height: 128px; resize: vertical; line-height: 1.65; }
   .studio select { color-scheme: dark; }

@@ -10,15 +10,23 @@
     catch (_) { alert("背景图太大，浏览器存不下（换小点的图或改用图片链接）"); }
   }
 
+  /* 首次访问跟随系统深浅，之后记住用户手动选的那一档 */
+  function systemTheme() {
+    try {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    } catch (_) { return "light"; }
+  }
+
   function apply() {
-    root.dataset.theme = ui.theme || "dark";
+    root.dataset.theme = ui.theme || systemTheme();
     root.style.setProperty("--fs", (ui.font || 17) + "px");
     const bg = document.getElementById("bg");
     if (bg) bg.style.setProperty("--user-bg", ui.bg ? 'url("' + ui.bg + '")' : "none");
 
     // 顶栏的月亮/太阳按钮
+    const themed = root.dataset.theme || systemTheme();
     document.querySelectorAll("[data-theme-toggle]").forEach(b => {
-      b.textContent = (ui.theme === "light") ? "☀️" : "🌙";
+      b.textContent = (themed === "light") ? "☀️" : "🌙";
       b.title = "切换明暗";
     });
     // 面板里的状态
@@ -27,12 +35,12 @@
     const url = document.getElementById("ui-bg-url");
     if (url) url.value = ui.bg || "";
     document.querySelectorAll("[data-theme-pick]").forEach(b => {
-      b.classList.toggle("on", (b.dataset.themePick === "light") === (ui.theme === "light"));
+      b.classList.toggle("on", (b.dataset.themePick === "light") === (themed === "light"));
     });
   }
 
   function setTheme(t) { ui.theme = t; apply(); save(); }
-  function toggleTheme() { setTheme(ui.theme === "light" ? "dark" : "light"); }
+  function toggleTheme() { setTheme(root.dataset.theme === "light" ? "dark" : "light"); }
 
   /* ---------- 注入设置面板 ---------- */
   function injectPanel() {
@@ -58,7 +66,7 @@
             '<button class="mini-btn" id="ui-bg-clear" type="button">✕ 恢复默认背景</button>' +
             '<input type="file" id="ui-bg-file" accept="image/*" style="display:none">' +
           '</div>' +
-          '<div class="tip">这些偏好在主页、小游戏、AI 对话三个页面之间共用（保存在本浏览器）。本地图片建议不超过 3MB。</div>' +
+          '<div class="tip">这些偏好全站共用（保存在本浏览器）。背景图会画在玻璃面板下面。本地图片建议不超过 3MB。</div>' +
         '</div>' +
       '</div>' +
       '<button id="ui-gear" title="外观设置">⚙</button>';
