@@ -48,7 +48,13 @@ async function readLimited(response, limit) {
 
 function providerConfig() {
   const key = (process.env.AI_IMAGE_API_KEY || '').trim();
-  if (!key) return null;
+  if (!key) {
+    /* 没有配置付费密钥时，退回免密钥的公开生图服务：
+       小站开箱即可出图，不需要任何环境变量；配了 key 就优先走付费通道。 */
+    const base = (process.env.AI_IMAGE_FREE_BASE || 'https://image.pollinations.ai').trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/i.test(base)) return null;
+    return { free: true, base };
+  }
   try {
     const base = new URL(process.env.AI_IMAGE_BASE_URL || 'https://api-slb.micuapi.ai');
     if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) return null;
@@ -60,6 +66,30 @@ function providerConfig() {
       editModel: process.env.AI_IMAGE_EDIT_MODEL || 'gpt-image-2.5-sunburst'
     };
   } catch { return null; }
+}
+
+/* 免密钥通道：公开文生图服务，直接把提示词放在 URL 上 */
+async function generateFree(config, prompt, size) {
+  const dims = size === 'auto' ? [1024, 1024] : size.split('x').map(Number);
+  const seed = Math.floor(Math.random() * 1e9);
+  const query = `width=${dims[0]}&height=${dims[1]}&seed=${seed}&nologo=true&model=flux`;
+  const url = `${config.base}/prompt/${encodeURIComponent(prompt)}?${query}`;
+  const signal = AbortSignal.timeout(48_000);
+  try {
+    const response = await fetch(url, { signal, redirect: 'follow' });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      if (response.status === 429) throw problem(429, '免密钥生图通道排队已满，请稍后再试');
+      throw problem(502, '免密钥生图服务暂时不可用，请稍后再试');
+    }
+    const bytes = await readLimited(response, OUT_MAX);
+    if (!imageType(bytes)) throw problem(502, '生图服务返回的不是支持的图片');
+    return bytes;
+  } catch (error) {
+    if (error.display) throw error;
+    if (signal.aborted) throw problem(504, '生成等待超时，请稍后重试');
+    throw problem(502, '无法读取生图服务的返回结果');
+  }
 }
 
 async function generate(config, prompt, size, reference, model) {
@@ -121,7 +151,8 @@ export default async function handler(req, res) {
     if (!user) return fail(res, 401, '请先登录小站');
     const owner = `owner=eq.${encodeURIComponent(user.profile || user.name)}`;
     const config = providerConfig();
-    const canGenerate = user.admin || (process.env.AI_IMAGE_ALLOWED_USERS || '').split(',').some(name => name.trim() === user.name);
+    // 免密钥通道对所有已登录账号开放（仍受每日 5 次上限约束）；付费通道只看白名单。
+    const canGenerate = !!(config && config.free) || user.admin || (process.env.AI_IMAGE_ALLOWED_USERS || '').split(',').some(name => name.trim() === user.name);
     const lookup = async id => {
       if (typeof id !== 'string' || !UUID.test(id)) throw problem(400, '作品编号无效');
       const [row] = (await select(TABLE, `${owner}&id=eq.${id}&mime=not.is.null&select=mime,storage`)) || [];
@@ -140,7 +171,7 @@ export default async function handler(req, res) {
         return res.end(bytes);
       }
       const items = (await select(TABLE, `${owner}&mime=not.is.null&select=${FIELDS}&order=created_at.desc,id.desc&limit=50`)) || [];
-      return json(res, { items, canGenerate, configured: !!config });
+      return json(res, { items, canGenerate, configured: !!config, free: !!(config && config.free) });
     }
     if (!canGenerate) return fail(res, 403, '此账号没有生图权限，请联系小站管理员');
     if (!config) return fail(res, 503, '生图服务尚未配置');
@@ -159,8 +190,11 @@ export default async function handler(req, res) {
     } else if (input.reference !== undefined) {
       reference = fromBase64(input.reference, IN_MAX, 400);
     }
+    if (config.free && reference) {
+      return fail(res, 422, '当前是免密钥出图模式，暂不支持参考图；配好 AI_IMAGE_API_KEY 后即可用图改图');
+    }
     const id = randomUUID();
-    const model = reference ? config.editModel : config.generateModel;
+    const model = reference ? config.editModel : (config.free ? 'flux' : config.generateModel);
     let reserved = false;
     for (let slot = 1; slot <= 5; slot++) {
       try {
@@ -173,7 +207,7 @@ export default async function handler(req, res) {
       }
     }
     if (!reserved) return fail(res, 429, '今日生图尝试已达 5 次（世界标准时间每日重置）');
-    const bytes = await generate(config, prompt, size, reference, model);
+    const bytes = config.free ? await generateFree(config, prompt, size) : await generate(config, prompt, size, reference, model);
     const mime = imageType(bytes);
     if (!mime) return fail(res, 502, '生图服务返回的不是支持的图片');
     const storage = newStorage(id, user.profile || user.name);

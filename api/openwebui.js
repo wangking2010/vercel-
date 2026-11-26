@@ -1,4 +1,23 @@
-// Use a normal navigation so Open WebUI owns its login, cookies and WebSocket origin.
+// /openwebui 的旧入口兼容 + 配置探测
+// - 普通访问：有独立 Open WebUI 就 302 过去，没有就交给站内对话页 /ai.html
+// - ?json=1（或 Accept: application/json）：只返回 { url }，给 /ai.html 判断要不要整页跳转
+// 放在同一个函数里，是为了不额外占用 Vercel Hobby 的函数名额。
+function resolveTarget(req) {
+  try {
+    const url = new URL((process.env.OPENWEBUI_PUBLIC_URL || "").trim());
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+    const siteHost = (req.headers?.host || "").toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+    if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash &&
+        /^[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*$/.test(hostname) &&
+        !/\.(localhost|local|internal|test|invalid|example)$/.test(hostname) && hostname !== siteHost) {
+      return url.href;
+    }
+  } catch {
+    // 缺配置或配置无效：不跳转到占位地址
+  }
+  return "";
+}
+
 export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -7,29 +26,16 @@ export default function handler(req, res) {
     return res.status(405).end();
   }
 
-  let target;
-  try {
-    const url = new URL((process.env.OPENWEBUI_PUBLIC_URL || "").trim());
-    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
-    const siteHost = (req.headers?.host || "").toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
-    if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash &&
-        /^[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*$/.test(hostname) &&
-        !/\.(localhost|local|internal|test|invalid|example)$/.test(hostname) && hostname !== siteHost) {
-      target = url.href;
-    }
-  } catch {
-    // Missing or invalid deployment configuration: do not redirect to a placeholder.
+  const wantsJson = /[?&]json=1(?:&|$)/.test(req.url || "") ||
+    String(req.headers?.accept || "").includes("application/json");
+  const target = resolveTarget(req);
+
+  if (wantsJson) {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.status(200).end(JSON.stringify({ url: target }));
   }
 
-  if (target) {
-    res.setHeader("Location", target);
-    return res.status(302).end();
-  }
-
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  return res.status(503).end(req.method === "HEAD" ? undefined : `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Open WebUI 尚未连接</title><main><h1>Open WebUI 尚未连接</h1>
-<p>小站还没有配置可用的 Open WebUI 公网地址。</p>
-<p><a href="/">返回首页</a></p></main></html>`);
+  // 有独立实例就整页交给它（登录、Cookie、WebSocket 都由它自己管）
+  res.setHeader("Location", target || "/ai.html");
+  return res.status(302).end();
 }

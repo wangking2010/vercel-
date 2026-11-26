@@ -136,6 +136,25 @@
   .msg.me .bubble { background: var(--mine); border-color: transparent; }
   .bubble .quote { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
   .bubble .file { font-size: 13.5px; color: var(--accent); }
+
+  /* ---------- 聊天附件 ---------- */
+  .attach { display: flex; align-items: flex-start; gap: 10px; min-width: 180px; }
+  .attach-icon { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: var(--accent-soft); font-size: 17px; font-family: system-ui, sans-serif; }
+  .attach-body { min-width: 0; }
+  .attach-name { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+  .attach-size { font-size: 11.5px; color: var(--muted); font-family: system-ui, sans-serif; }
+  .attach-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .attach-actions button {
+    font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+  }
+  .attach-actions button:hover { color: var(--accent); border-color: var(--accent); }
+  .bubble img.shot {
+    display: block; margin-top: 7px; max-width: min(360px, 62vw); max-height: 260px;
+    border-radius: 12px; border: 1px solid var(--line); cursor: zoom-in; background: var(--raise);
+  }
+  .bubble img.shot[hidden] { display: none; }
   .msg .meta { font-size: 11px; color: var(--muted); padding: 0 4px; font-family: system-ui, sans-serif; }
   .event { text-align: center; font-size: 12.5px; color: var(--muted); margin: 12px 0; }
   .day { text-align: center; font-size: 12px; color: var(--muted); margin: 16px 0 10px; letter-spacing: .08em; }
@@ -161,6 +180,14 @@
     box-shadow: 0 8px 20px var(--accent-soft), inset 0 1px 0 rgba(255, 255, 255, .3);
   }
   #composer button:disabled { opacity: .45; cursor: not-allowed; }
+  #composer #attach {
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+    padding: 10px 13px; font-size: 16px; box-shadow: none; line-height: 1;
+  }
+  #composer #attach:hover { color: var(--accent); border-color: var(--accent); }
+  #composer #attach.busy { opacity: .5; animation: kg-pulse 1s infinite alternate; }
+  @keyframes kg-pulse { from { opacity: .45; } to { opacity: .9; } }
+  #msgs.dragover { outline: 2px dashed var(--accent); outline-offset: -8px; border-radius: 14px; }
   #composer .hint { position: absolute; right: 22px; top: -18px; font-size: 11px; color: var(--muted); }
 
   /* ---------- 登录 ---------- */
@@ -238,6 +265,8 @@
       </div>
       <div id="msgs"></div>
       <form id="composer">
+        <button type="button" id="attach" title="发送文件（也会存进 我的文件/聊天文件）" aria-label="发送文件">📎</button>
+        <input type="file" id="picker" hidden>
         <textarea id="text" rows="1" maxlength="480" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
         <button type="submit" id="send">发送</button>
       </form>
@@ -621,6 +650,206 @@
     });
   }
 
+  /* ---------- 附件显示 / 下载 / 存进我的文件 ---------- */
+  var previews = {};
+  var MAX_SEND_FILE = 20 * 1024 * 1024;
+
+  function humanSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (!n) return "";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+    return (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  function fileIcon(name) {
+    var ext = String(name || "").split(".").pop().toLowerCase();
+    if (/^(mp4|mov|mkv|webm)$/.test(ext)) return "🎬";
+    if (/^(mp3|wav|flac|ogg|m4a)$/.test(ext)) return "🎵";
+    if (/^(pdf)$/.test(ext)) return "📕";
+    if (/^(zip|rar|7z|tar|gz)$/.test(ext)) return "🗜️";
+    if (/^(doc|docx)$/.test(ext)) return "📄";
+    if (/^(xls|xlsx|csv)$/.test(ext)) return "📊";
+    if (/^(ppt|pptx)$/.test(ext)) return "📽️";
+    return "📎";
+  }
+
+  function attachmentURL(peer, id) {
+    return "/api/mb/chat/file?peer=" + encodeURIComponent(peer) + "&message=" + encodeURIComponent(id);
+  }
+
+  function fetchAttachment(m, peer) {
+    return fetch(attachmentURL(peer, m.id), {
+      headers: token ? { Authorization: "Bearer " + token } : {},
+      cache: "no-store"
+    }).then(function (r) {
+      if (!r.ok) throw new Error("读取附件失败（" + r.status + "）");
+      return r.blob();
+    });
+  }
+
+  function saveBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name || "file";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function downloadAttachment(m, peer) {
+    toast("正在读取 " + (m.file || "附件") + "…");
+    fetchAttachment(m, peer)
+      .then(function (blob) { saveBlob(blob, m.file || "附件"); toast("已开始下载"); })
+      .catch(function (err) { toast(err.message || "下载失败"); });
+  }
+
+  function saveAttachment(m, peer, button) {
+    var base = (me && me.user ? "/users/" + me.user : "") + "/聊天文件";
+    button.disabled = true;
+    var old = button.textContent;
+    button.textContent = "正在保存…";
+    api("/api/mb/transfers", { body: { kind: "receive", nonce: nonce(), peer: peer, message: m.id, folder: base } })
+      .then(function (res) {
+        if (res && res.error) throw new Error(res.error);
+        toast("已存到 我的文件 → 聊天文件");
+        button.textContent = "已保存";
+      })
+      .catch(function (err) {
+        button.disabled = false;
+        button.textContent = old;
+        toast(err.message || "保存失败");
+      });
+  }
+
+  /* 存进站点「文件柜」（/files.html）：先换一个 Supabase 会话，再用柜子自己的签名上传 */
+  var sbToken = "";
+
+  function supabaseToken() {
+    if (sbToken) return Promise.resolve(sbToken);
+    return api("/api/mb/sbsession", { method: "POST", body: {} }).then(function (data) {
+      if (!data || !data.access_token) throw new Error("文件柜登录态同步失败");
+      sbToken = data.access_token;
+      return sbToken;
+    });
+  }
+
+  function cabinet(action, body) {
+    return supabaseToken().then(function (auth) {
+      return fetch("/api/files?action=" + action, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + auth, "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (!r.ok) throw Object.assign(new Error(data.error || "文件柜请求失败"), { status: r.status });
+          return data;
+        });
+      });
+    });
+  }
+
+  function saveToCabinet(m, peer, button) {
+    if ((Number(m.size) || 0) > 4 * 1024 * 1024) {
+      toast("文件柜单个文件上限 4 MiB，这份超过上限，请用「下载」或「存到我的文件」");
+      return;
+    }
+    var old = button.textContent;
+    button.disabled = true;
+    button.textContent = "保存中…";
+    var name = m.file || ("聊天文件-" + m.id);
+    fetchAttachment(m, peer)
+      .then(function (blob) {
+        return cabinet("sign", { name: name, size: blob.size }).then(function (ticket) {
+          return fetch(ticket.upload, {
+            method: "PUT",
+            headers: Object.assign({}, ticket.headers, { "Content-Type": blob.type || "application/octet-stream" }),
+            body: blob
+          }).then(function (r) {
+            if (!r.ok) throw new Error("上传到文件柜失败（HTTP " + r.status + "）");
+            return cabinet("commit", { name: name, ticket: ticket.ticket });
+          });
+        });
+      })
+      .then(function () {
+        toast("已存进文件柜，可到「文件柜」页面查看");
+        button.textContent = "已存文件柜";
+      })
+      .catch(function (err) {
+        if (err.status === 409) {
+          toast("文件柜里已有同名文件，请先改名或删掉旧的");
+        } else {
+          toast(err.message || "保存到文件柜失败");
+        }
+        button.disabled = false;
+        button.textContent = old;
+      });
+  }
+
+  function loadPreview(m, peer, img) {
+    var key = peer + "#" + m.id;
+    if (previews[key]) {
+      img.src = previews[key];
+      img.hidden = false;
+      return;
+    }
+    fetchAttachment(m, peer).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      previews[key] = url;
+      img.src = url;
+      img.hidden = false;
+      img.onclick = function () { window.open(url, "_blank", "noopener"); };
+    }).catch(function () { img.hidden = true; });
+  }
+
+  function attachmentNode(m, peer) {
+    var isImage = /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(m.file || "");
+    var wrap = el("div", "attach");
+    var icon = el("span", "attach-icon");
+    icon.textContent = isImage ? "🖼️" : fileIcon(m.file);
+    var body = el("div", "attach-body");
+    var name = el("div", "attach-name");
+    name.textContent = m.file || "附件";
+    name.title = m.file || "";
+    var size = el("div", "attach-size");
+    size.textContent = humanSize(m.size) || "未知大小";
+    body.appendChild(name);
+    body.appendChild(size);
+
+    var img = null;
+    if (isImage) {
+      img = el("img", "shot");
+      img.hidden = true;
+      img.alt = m.file || "图片";
+      body.appendChild(img);
+    }
+
+    var actions = el("div", "attach-actions");
+    var dl = el("button");
+    dl.type = "button";
+    dl.textContent = "下载";
+    dl.onclick = function () { downloadAttachment(m, peer); };
+    actions.appendChild(dl);
+    var save = el("button");
+    save.type = "button";
+    save.textContent = "存到我的文件";
+    save.onclick = function () { saveAttachment(m, peer, save); };
+    actions.appendChild(save);
+    var toCabinet = el("button");
+    toCabinet.type = "button";
+    toCabinet.textContent = "存到文件柜";
+    toCabinet.onclick = function () { saveToCabinet(m, peer, toCabinet); };
+    actions.appendChild(toCabinet);
+    body.appendChild(actions);
+
+    wrap.appendChild(icon);
+    wrap.appendChild(body);
+    if (img) loadPreview(m, peer, img);
+    return wrap;
+  }
+
   function messageNode(m) {
     if (m.event) {
       var line = el("div", "event");
@@ -643,12 +872,7 @@
       quote.textContent = "↪ 回复 #" + m.reply;
       bubble.appendChild(quote);
     }
-    if (m.file) {
-      var file = el("span", "file");
-      file.textContent = "📎 " + m.file + (m.size ? "（" + Math.max(1, Math.round(m.size / 1024)) + " KB）" : "");
-      bubble.appendChild(file);
-      if (m.text) bubble.appendChild(document.createElement("br"));
-    }
+    if (m.file) bubble.appendChild(attachmentNode(m, current ? current.peer : "group"));
     if (m.text) bubble.appendChild(document.createTextNode(m.text));
     if (!m.text && !m.file) bubble.textContent = "（空消息）";
     stack.appendChild(bubble);
@@ -766,6 +990,89 @@
         toast(err.message || "发送失败");
       });
   }
+
+  /* ---------- 发送文件 ---------- */
+  function safeFileName(name) {
+    return String(name || "file").replace(/[\\/\u0000-\u001f\u007f"<>|:*?]/g, "_").replace(/^\.+/, "_").slice(-80);
+  }
+
+  function sendFile(file) {
+    if (!current) { toast("先选一个会话"); return Promise.resolve(); }
+    if (!file) return Promise.resolve();
+    if (!canSend) { toast("对方同意后才能发送文件"); return Promise.resolve(); }
+    if (file.size > MAX_SEND_FILE) {
+      toast("单个文件最大 20 MiB（" + humanSize(file.size) + "），大文件请先放进文件柜再发链接");
+      return Promise.resolve();
+    }
+    var peer = current.peer;
+    var now = new Date();
+    var stamp = "" + now.getFullYear() + ("0" + (now.getMonth() + 1)).slice(-2) + ("0" + now.getDate()).slice(-2) +
+      "-" + ("0" + now.getHours()).slice(-2) + ("0" + now.getMinutes()).slice(-2) + ("0" + now.getSeconds()).slice(-2);
+    var path = "/users/" + (me && me.user ? me.user : "") + "/聊天文件/" + stamp + "-" + safeFileName(file.name);
+    var btn = $("#attach");
+    btn.classList.add("busy");
+    btn.disabled = true;
+    toast("正在上传 " + file.name + "（" + humanSize(file.size) + "）…");
+
+    return api("/api/mb/upload/sign", { body: { path: path, create: true, size: file.size } })
+      .then(function (ticket) {
+        var headers = ticket.headers || {};
+        return fetch(ticket.upload, { method: "PUT", headers: headers, body: file }).then(function (r) {
+          if (!r.ok) throw new Error("上传失败（HTTP " + r.status + "）");
+          return ticket;
+        });
+      })
+      .then(function (ticket) {
+        return api("/api/mb/upload/commit", { body: { path: path, create: true, ticket: ticket.ticket } });
+      })
+      .then(function () {
+        return api("/api/mb/transfers", { body: { kind: "share", nonce: nonce(), path: path, peer: peer } });
+      })
+      .then(function (res) {
+        if (res && res.error) throw new Error(res.error);
+        toast("已发送 " + file.name + "，同时保存在 我的文件/聊天文件");
+        if (current && current.peer === peer) return poll();
+      })
+      .catch(function (err) {
+        toast(err.message || "文件发送失败");
+      })
+      .then(function () {
+        btn.classList.remove("busy");
+        btn.disabled = false;
+      });
+  }
+
+  $("#attach").onclick = function () {
+    if (!current) { toast("先选一个会话"); return; }
+    if (!canSend) { toast("对方同意后才能发送文件"); return; }
+    $("#picker").click();
+  };
+  $("#picker").onchange = function () {
+    var file = this.files && this.files[0];
+    this.value = "";
+    if (file) sendFile(file);
+  };
+
+  (function initDrop() {
+    var box = $("#msgs");
+    ["dragenter", "dragover"].forEach(function (type) {
+      box.addEventListener(type, function (event) {
+        if (!current) return;
+        event.preventDefault();
+        box.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (type) {
+      box.addEventListener(type, function (event) {
+        event.preventDefault();
+        box.classList.remove("dragover");
+      });
+    });
+    box.addEventListener("drop", function (event) {
+      var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) sendFile(file);
+    });
+  })();
 
   $("#composer").onsubmit = function (event) {
     event.preventDefault();

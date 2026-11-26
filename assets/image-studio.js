@@ -214,7 +214,7 @@
       verifySession();
       if (!data || !Array.isArray(data.items)) throw new Error("图片服务响应格式不正确。");
       canGenerate = data.configured === true && data.canGenerate === true;
-      status("access", !data.configured ? "生成服务暂未配置" : canGenerate ? "可生成与编辑" : "当前账号仅可查看历史");
+      status("access", !data.configured ? "生成服务暂未配置" : !canGenerate ? "当前账号仅可查看历史" : data.free ? "免密钥出图 · 每日 5 次" : "可生成与编辑");
       items = data.items.filter(validItem);
       renderHistory();
       if (!current && items.length) showResult(items[0]);

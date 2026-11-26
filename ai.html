@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>AI 对话 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  :root { --bg: transparent; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-ui);
+    font-size: 15px;
+    color: var(--ink);
+    background: var(--bg);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  textarea, input { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+
+  /* ---------- 顶栏 ---------- */
+  .bar {
+    flex: none; height: 56px; display: flex; align-items: center; gap: 12px;
+    padding: 0 16px; border-bottom: 1px solid var(--line);
+    background: var(--glass); backdrop-filter: blur(20px) saturate(1.7);
+  }
+  .bar h1 { font-size: 16px; font-weight: 600; letter-spacing: .04em; }
+  .bar .spacer { flex: 1; }
+  .bar .badge {
+    font-size: 11.5px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px 10px;
+  }
+  .ghost {
+    background: transparent; border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 12px; font-size: 13px; color: var(--muted); text-decoration: none;
+  }
+  .ghost:hover { color: var(--ink); border-color: var(--accent); }
+
+  /* ---------- 布局 ---------- */
+  #app { flex: 1; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); }
+  #side {
+    min-height: 0; display: flex; flex-direction: column;
+    border-right: 1px solid var(--line); background: var(--glass);
+    backdrop-filter: blur(26px) saturate(1.7);
+    box-shadow: inset -1px 0 0 var(--line-hi);
+  }
+  .side-head { flex: none; padding: 12px; border-bottom: 1px solid var(--line); }
+  #new-chat {
+    width: 100%; padding: 9px 12px; border-radius: var(--radius-md);
+    border: 1px solid transparent; color: var(--accent-ink);
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    font-size: 14px; box-shadow: 0 8px 20px var(--accent-soft);
+  }
+  #threads { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+  .thread {
+    width: 100%; text-align: left; padding: 9px 11px; border-radius: 12px;
+    border: 0; background: transparent; font-size: 13.5px; color: var(--ink-soft);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .thread:hover { background: var(--field); }
+  .thread[aria-current="true"] { background: var(--accent-soft); color: var(--ink); }
+  .thread span.t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thread button.del {
+    flex: none; border: 0; background: transparent; color: var(--muted);
+    font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 6px; opacity: 0;
+  }
+  .thread:hover button.del { opacity: 1; }
+  .side-foot { flex: none; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+
+  #main { min-height: 0; display: flex; flex-direction: column; position: relative; }
+  #chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 26px 22px 10px; }
+  #chat-inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+  .turn { display: flex; gap: 12px; align-items: flex-start; }
+  .turn.me { flex-direction: row-reverse; }
+  .ava {
+    flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 14px; background: var(--field); border: 1px solid var(--line);
+  }
+  .turn.me .ava { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .bubble {
+    min-width: 0; max-width: 100%; padding: 12px 16px; border-radius: 18px;
+    background: var(--field); border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 var(--line-hi);
+    line-height: 1.78; font-size: 15px; word-break: break-word;
+  }
+  .turn.me .bubble { background: var(--accent-soft); border-color: transparent; white-space: pre-wrap; }
+  .bubble p { margin: 0 0 .72em; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble pre {
+    margin: 10px 0; padding: 12px 14px; border-radius: 12px; overflow-x: auto;
+    background: var(--code-bg); font: 13px/1.65 Consolas, "SF Mono", Menlo, monospace;
+  }
+  .bubble code { font: 13px/1.6 Consolas, "SF Mono", Menlo, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 5px; }
+  .bubble pre code { background: transparent; padding: 0; }
+  .bubble ul, .bubble ol { margin: .4em 0 .8em 1.3em; }
+  .bubble h1, .bubble h2, .bubble h3 { font-size: 16px; margin: .8em 0 .4em; }
+  .bubble hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+  .bubble a { text-decoration: underline; text-underline-offset: .2em; }
+  .turn-tools { display: flex; gap: 6px; margin-top: 6px; }
+  .turn-tools button {
+    font-size: 11.5px; padding: 2px 9px; border-radius: 999px;
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+  }
+  .turn-tools button:hover { color: var(--accent); border-color: var(--accent); }
+  .typing { display: inline-flex; gap: 4px; }
+  .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; }
+  .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+
+  /* ---------- 欢迎 ---------- */
+  #welcome { max-width: 660px; margin: 8vh auto 0; text-align: center; color: var(--ink-soft); }
+  #welcome h2 { font-size: clamp(21px, 4vw, 28px); font-weight: 600; margin-bottom: 10px; letter-spacing: .02em; }
+  #welcome p { font-size: 14px; color: var(--muted); line-height: 1.8; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 22px; }
+  .chips button {
+    padding: 9px 15px; border-radius: 14px; font-size: 13.5px; color: var(--ink-soft);
+    border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(12px);
+  }
+  .chips button:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- 输入区 ---------- */
+  #composer {
+    flex: none; padding: 12px 20px 16px; border-top: 1px solid var(--line);
+    background: var(--glass); backdrop-filter: blur(20px) saturate(1.7);
+    box-shadow: inset 0 1px 0 var(--line-hi);
+  }
+  .composer-inner {
+    max-width: 780px; margin: 0 auto; display: flex; align-items: flex-end; gap: 10px;
+    padding: 8px 8px 8px 14px; border-radius: 20px;
+    border: 1px solid var(--line); background: var(--field);
+  }
+  #input { flex: 1; resize: none; min-height: 40px; max-height: 180px; border: 0; outline: none; background: transparent; line-height: 1.65; font-size: 15px; }
+  #send {
+    flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid transparent;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
+    font-size: 14px; box-shadow: 0 6px 16px var(--accent-soft);
+  }
+  #send:disabled { opacity: .45; cursor: not-allowed; }
+  #send.stop { background: var(--err); color: #fff; }
+  .composer-foot { max-width: 780px; margin: 7px auto 0; display: flex; gap: 10px; align-items: center; font-size: 11.5px; color: var(--muted); }
+  .composer-foot .spacer { flex: 1; }
+  #model { width: 168px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--glass); font-size: 12px; color: var(--ink-soft); }
+
+  /* ---------- 登录 ---------- */
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(10, 14, 24, .45); backdrop-filter: blur(8px); z-index: 30; }
+  .modal[hidden] { display: none; }
+  .card {
+    width: min(380px, 100%); padding: 26px; border-radius: var(--radius-lg);
+    background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow);
+  }
+  .card h2 { font-size: 19px; font-weight: 600; margin-bottom: 6px; }
+  .card .sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+  .card label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+  .card input { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); font-size: 15px; }
+  .card .row { display: flex; gap: 10px; margin-top: 4px; }
+  .card .row button { flex: 1; padding: 10px; border-radius: 11px; border: 1px solid var(--line); background: transparent; font-size: 14px; }
+  .card .row button.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+  #login-msg { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: var(--err); }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+    padding: 8px 16px; border-radius: 10px; font-size: 13px; z-index: 40;
+    background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow);
+  }
+  #toast[hidden] { display: none; }
+
+  @media (max-width: 820px) {
+    #app { grid-template-columns: minmax(0, 1fr); }
+    #side { display: none; }
+    body.side-open #side { display: flex; position: fixed; inset: 56px 0 0; z-index: 15; }
+    #chat-scroll { padding: 16px 12px 6px; }
+    #composer { padding: 10px 12px 14px; }
+    #model { width: 120px; }
+  }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+
+<header class="bar">
+  <button class="ghost" id="menu" style="display:none">☰</button>
+  <h1>AI 对话</h1>
+  <span class="badge" id="who">未登录</span>
+  <span class="spacer"></span>
+  <a class="ghost" href="/">回首页</a>
+  <button class="ghost" id="theme" title="切换明暗">☾</button>
+</header>
+
+<main id="app">
+  <aside id="side">
+    <div class="side-head"><button id="new-chat">＋ 新对话</button></div>
+    <div id="threads"></div>
+    <div class="side-foot">对话只存在这台设备上。<br>模型与额度由小站后台决定。</div>
+  </aside>
+
+  <section id="main">
+    <div id="chat-scroll">
+      <div id="chat-inner">
+        <div id="welcome">
+          <h2>想聊点什么？</h2>
+          <p>这里的回答由小站后端转发给模型服务，需要先用小站账号登录。<br>同一个账号也能进聊天室、文件柜和忆溯。</p>
+          <div class="chips">
+            <button data-p="用三句话解释什么是导数，举一个生活里的例子。">导数是什么</button>
+            <button data-p="帮我把这段话改得更自然：我觉得这个方案可能存在一些问题，需要再考虑一下。">帮我润色一段话</button>
+            <button data-p="我明天要考物理，匀变速直线运动的公式帮我梳理一遍，并给两道例题。">梳理物理公式</button>
+            <button data-p="写一段 100 字左右的短文，描写雨后的黄昏。">写一小段文字</button>
+          </div>
+        </div>
+        <div id="list"></div>
+      </div>
+    </div>
+
+    <form id="composer">
+      <div class="composer-inner">
+        <textarea id="input" rows="1" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button type="submit" id="send">发送</button>
+      </div>
+      <div class="composer-foot">
+        <span id="hint">未登录时不会发送</span>
+        <span class="spacer"></span>
+        <input id="model" placeholder="模型（留空自动）" autocomplete="off">
+      </div>
+    </form>
+  </section>
+</main>
+
+<div id="login" class="modal" hidden>
+  <form class="card" id="login-form">
+    <h2>登录后开始对话</h2>
+    <p class="sub">用记忆宝 / 小站的同一套账号，不需要另外注册。</p>
+    <label>账号<input id="login-name" autocomplete="username" required minlength="3" maxlength="24" placeholder="小写字母、数字、下划线"></label>
+    <label>密码<input id="login-password" type="password" autocomplete="current-password" required minlength="6" maxlength="128"></label>
+    <div class="row">
+      <a class="ghost" href="/" style="flex:1;text-align:center;padding:10px;border-radius:11px">回首页</a>
+      <button type="submit" class="primary">登录</button>
+    </div>
+    <div id="login-msg"></div>
+  </form>
+</div>
+
+<div id="toast" hidden></div>
+
+<script src="assets/ai-access.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var listEl = $("#list");
+  var welcome = $("#welcome");
+  var input = $("#input");
+  var sendBtn = $("#send");
+  var scroll = $("#chat-scroll");
+  var threadsEl = $("#threads");
+  var modelEl = $("#model");
+
+  var STORE_THREADS = "ai_threads_v1";
+  var STORE_THEME = "ui_prefs_v1";
+  var token = "";
+  var me = null;
+  var threads = [];
+  var currentId = "";
+  var busy = false;
+  var ctrl = null;
+
+  function getToken() {
+    try { return localStorage.getItem("mb_token") || ""; } catch (e) { return ""; }
+  }
+
+  function toast(message) {
+    var node = $("#toast");
+    node.textContent = message;
+    node.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { node.hidden = true; }, 2800);
+  }
+
+  /* ---------- 存储 ---------- */
+  function loadThreads() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORE_THREADS) || "[]");
+      threads = Array.isArray(raw) ? raw.filter(function (t) { return t && t.id && Array.isArray(t.messages); }) : [];
+    } catch (e) { threads = []; }
+  }
+  function saveThreads() {
+    try { localStorage.setItem(STORE_THREADS, JSON.stringify(threads.slice(0, 40))); } catch (e) {}
+  }
+  function currentThread() {
+    return threads.filter(function (t) { return t.id === currentId; })[0] || null;
+  }
+  function newThread() {
+    var t = { id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: "新对话", messages: [], at: Date.now() };
+    threads.unshift(t);
+    currentId = t.id;
+    saveThreads();
+    renderThreads();
+    renderMessages();
+    input.focus();
+  }
+  function ensureThread() {
+    if (currentThread()) return currentThread();
+    newThread();
+    return currentThread();
+  }
+
+  /* ---------- 会话列表 ---------- */
+  function renderThreads() {
+    threadsEl.textContent = "";
+    if (!threads.length) {
+      var tip = document.createElement("div");
+      tip.style.cssText = "padding:12px;font-size:12.5px;color:var(--muted)";
+      tip.textContent = "还没有对话";
+      threadsEl.appendChild(tip);
+      return;
+    }
+    threads.forEach(function (t) {
+      var row = document.createElement("div");
+      row.className = "thread";
+      row.setAttribute("aria-current", t.id === currentId ? "true" : "false");
+      var label = document.createElement("span");
+      label.className = "t";
+      label.textContent = t.title || "新对话";
+      var del = document.createElement("button");
+      del.className = "del";
+      del.type = "button";
+      del.textContent = "×";
+      del.title = "删除这条对话";
+      del.onclick = function (event) {
+        event.stopPropagation();
+        threads = threads.filter(function (x) { return x.id !== t.id; });
+        if (currentId === t.id) {
+          currentId = threads[0] ? threads[0].id : "";
+          if (!currentId) newThread(); else { renderThreads(); renderMessages(); }
+        } else {
+          renderThreads();
+        }
+        saveThreads();
+      };
+      row.appendChild(label);
+      row.appendChild(del);
+      row.onclick = function () {
+        currentId = t.id;
+        renderThreads();
+        renderMessages();
+        document.body.classList.remove("side-open");
+      };
+      threadsEl.appendChild(row);
+    });
+  }
+
+  /* ---------- 极简 Markdown ---------- */
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function inline(text) {
+    var out = escapeHtml(text);
+    out = out.replace(/`([^`\n]+)`/g, function (_, code) { return "<code>" + code + "</code>"; });
+    out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return out;
+  }
+  function markdown(src) {
+    var text = String(src || "").replace(/\r\n?/g, "\n");
+    var parts = text.split(/```/);
+    var html = "";
+    for (var i = 0; i < parts.length; i++) {
+      if (i % 2 === 1) {
+        var block = parts[i].replace(/^[a-zA-Z0-9+#-]+\n/, "");
+        html += "<pre><code>" + escapeHtml(block.replace(/\n$/, "")) + "</code></pre>";
+        continue;
+      }
+      var lines = parts[i].split("\n");
+      var buf = [];
+      var mode = "";
+      function flush() {
+        if (!buf.length) return;
+        var body = buf.map(inline).join(mode === "ul" ? "" : "<br>");
+        if (mode === "ul") html += "<ul>" + buf.map(function (x) { return "<li>" + inline(x) + "</li>"; }).join("") + "</ul>";
+        else html += "<p>" + body + "</p>";
+        buf = [];
+      }
+      for (var k = 0; k < lines.length; k++) {
+        var line = lines[k];
+        var bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
+        var heading = /^(#{1,4})\s+(.*)$/.exec(line);
+        if (bullet) {
+          if (mode !== "ul") { flush(); mode = "ul"; }
+          buf.push(bullet[1]);
+          continue;
+        }
+        if (heading) {
+          flush();
+          html += "<h3>" + inline(heading[2]) + "</h3>";
+          mode = "";
+          continue;
+        }
+        if (!line.trim()) { flush(); mode = ""; continue; }
+        if (mode === "ul") { flush(); mode = ""; }
+        buf.push(line);
+      }
+      flush();
+    }
+    return html || "<p></p>";
+  }
+
+  /* ---------- 消息渲染 ---------- */
+  function avatarText(isMe) {
+    if (isMe) return (me && me.user ? me.user.slice(-2) : "我");
+    return "AI";
+  }
+
+  function turnNode(message) {
+    var isMe = message.role === "user";
+    var turn = document.createElement("div");
+    turn.className = "turn" + (isMe ? " me" : "");
+    var ava = document.createElement("div");
+    ava.className = "ava";
+    ava.textContent = isMe ? avatarText(true) : "✧";
+    var wrap = document.createElement("div");
+    wrap.style.minWidth = "0";
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    if (isMe) bubble.textContent = message.content;
+    else bubble.innerHTML = markdown(message.content);
+    wrap.appendChild(bubble);
+
+    if (!isMe && message.content) {
+      var tools = document.createElement("div");
+      tools.className = "turn-tools";
+      var copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "复制";
+      copy.onclick = function () {
+        navigator.clipboard.writeText(message.content).then(function () { toast("已复制"); }, function () { toast("复制失败"); });
+      };
+      var again = document.createElement("button");
+      again.type = "button";
+      again.textContent = "重答";
+      again.onclick = function () { regenerate(); };
+      tools.appendChild(copy);
+      tools.appendChild(again);
+      wrap.appendChild(tools);
+    }
+
+    turn.appendChild(ava);
+    turn.appendChild(wrap);
+    return turn;
+  }
+
+  function renderMessages() {
+    var t = currentThread();
+    listEl.textContent = "";
+    var count = t ? t.messages.length : 0;
+    welcome.hidden = count > 0;
+    if (!t) return;
+    t.messages.forEach(function (m) { listEl.appendChild(turnNode(m)); });
+    scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function appendTurn(message) {
+    listEl.appendChild(turnNode(message));
+    welcome.hidden = true;
+    scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  /* ---------- 发送 ---------- */
+  function setBusy(value) {
+    busy = value;
+    sendBtn.textContent = value ? "停止" : "发送";
+    sendBtn.classList.toggle("stop", value);
+    $("#hint").textContent = value ? "正在回答…" : (token ? "Enter 发送 · Shift+Enter 换行" : "未登录时不会发送");
+  }
+
+  function titleFrom(text) {
+    var t = String(text).replace(/\s+/g, " ").trim();
+    return t.length > 22 ? t.slice(0, 22) + "…" : t || "新对话";
+  }
+
+  function send(text) {
+    text = String(text || "").trim();
+    if (!text || busy) return;
+    if (!token) { showLogin("先登录才能对话"); return; }
+    var t = ensureThread();
+    if (!t.messages.length) { t.title = titleFrom(text); }
+    t.at = Date.now();
+    t.messages.push({ role: "user", content: text, at: Date.now() });
+    saveThreads();
+    renderThreads();
+    appendTurn(t.messages[t.messages.length - 1]);
+    input.value = "";
+    autoGrow();
+    ask(t);
+  }
+
+  function historyOf(t) {
+    return t.messages
+      .filter(function (m) { return m.role === "user" || (m.role === "assistant" && m.content); })
+      .slice(-10)
+      .map(function (m) { return { role: m.role, content: m.content }; });
+  }
+
+  function ask(t) {
+    var holder = document.createElement("div");
+    holder.className = "turn";
+    var ava = document.createElement("div");
+    ava.className = "ava";
+    ava.textContent = "✧";
+    var wrap = document.createElement("div");
+    wrap.style.minWidth = "0";
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+    wrap.appendChild(bubble);
+    holder.appendChild(ava);
+    holder.appendChild(wrap);
+    listEl.appendChild(holder);
+    welcome.hidden = true;
+    scroll.scrollTop = scroll.scrollHeight;
+
+    setBusy(true);
+    var answer = "";
+    ctrl = new AbortController();
+    var config = { fast: true };
+    var model = modelEl.value.trim();
+    if (model) config.model = model;
+
+    var body = JSON.stringify({ messages: historyOf(t), config: config });
+
+    SiteAI.fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body,
+      signal: ctrl.signal
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.text().then(function (raw) {
+          var message = "HTTP " + response.status;
+          try { var data = JSON.parse(raw); if (data && data.error) message = data.error; } catch (e) { if (raw) message = raw.slice(0, 200); }
+          var err = new Error(message);
+          err.status = response.status;
+          throw err;
+        });
+      }
+      if (!response.body) throw new Error("接口没有返回内容");
+      var reader = response.body.getReader();
+      var decoder = new TextDecoder();
+      var buffer = "";
+      function pump() {
+        return reader.read().then(function (chunk) {
+          if (chunk.done) return finish();
+          buffer += decoder.decode(chunk.value, { stream: true });
+          var lines = buffer.split("\n");
+          buffer = lines.pop();
+          lines.forEach(function (line) {
+            line = line.trim();
+            if (line.indexOf("data:") !== 0) return;
+            var payload = line.slice(5).trim();
+            if (!payload || payload === "[DONE]") return;
+            var event;
+            try { event = JSON.parse(payload); } catch (e) { return; }
+            var delta = event && event.choices && event.choices[0] && event.choices[0].delta && event.choices[0].delta.content;
+            if (typeof delta === "string" && delta) {
+              answer += delta;
+              bubble.innerHTML = markdown(answer);
+              if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 160) scroll.scrollTop = scroll.scrollHeight;
+            }
+          });
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function (error) {
+      if (error && error.name === "AbortError") {
+        return finish(true);
+      }
+      var message = error && error.message ? error.message : "请求失败";
+      if (error && error.status === 401) {
+        token = "";
+        showLogin("登录状态已失效，请重新登录");
+      }
+      bubble.className = "bubble";
+      bubble.innerHTML = "<p style='color:var(--err)'>" + escapeHtml(message) + "</p>";
+      setBusy(false);
+    });
+
+    function finish(aborted) {
+      setBusy(false);
+      if (!answer) {
+        bubble.innerHTML = "<p style='color:var(--muted)'>" + (aborted ? "已停止。" : "没有收到回答，再说一次试试？") + "</p>";
+        return;
+      }
+      var msg = { role: "assistant", content: answer, at: Date.now(), aborted: !!aborted };
+      t.messages.push(msg);
+      t.at = Date.now();
+      saveThreads();
+      renderMessages();
+    }
+  }
+
+  function regenerate() {
+    if (busy) return;
+    var t = currentThread();
+    if (!t || !t.messages.length) return;
+    while (t.messages.length && t.messages[t.messages.length - 1].role === "assistant") t.messages.pop();
+    if (!t.messages.length) return;
+    saveThreads();
+    renderMessages();
+    ask(t);
+  }
+
+  function autoGrow() {
+    input.style.height = "auto";
+    input.style.height = Math.min(180, input.scrollHeight) + "px";
+  }
+
+  $("#composer").onsubmit = function (event) {
+    event.preventDefault();
+    if (busy) {
+      if (ctrl) ctrl.abort();
+      return;
+    }
+    send(input.value);
+  };
+  input.addEventListener("input", autoGrow);
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!busy) send(input.value);
+    }
+  });
+  $("#new-chat").onclick = function () {
+    newThread();
+    document.body.classList.remove("side-open");
+  };
+  $("#menu").onclick = function () { document.body.classList.toggle("side-open"); };
+  Array.prototype.forEach.call(document.querySelectorAll(".chips button"), function (btn) {
+    btn.onclick = function () { send(btn.getAttribute("data-p")); };
+  });
+
+  /* ---------- 登录 ---------- */
+  function showLogin(message) {
+    $("#login").hidden = false;
+    $("#login-msg").textContent = message || "";
+    setTimeout(function () { $("#login-name").focus(); }, 30);
+  }
+  $("#login-form").onsubmit = function (event) {
+    event.preventDefault();
+    var name = $("#login-name").value.trim();
+    var password = $("#login-password").value;
+    var msg = $("#login-msg");
+    msg.style.color = "var(--muted)";
+    msg.textContent = "正在登录…";
+    fetch("/api/mb/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name, password: password, device: "网页 AI 对话" })
+    }).then(function (response) {
+      return response.json().then(function (data) {
+        if (!response.ok || !data.token) throw new Error(data.error || "登录失败");
+        return data;
+      });
+    }).then(function (data) {
+      try {
+        localStorage.setItem("mb_token", data.token);
+        localStorage.setItem("mb_user", name);
+      } catch (e) {}
+      token = data.token;
+      $("#login-password").value = "";
+      msg.textContent = "";
+      $("#login").hidden = true;
+      loadSession();
+      setBusy(false);
+    }).catch(function (error) {
+      msg.style.color = "var(--err)";
+      msg.textContent = error.message || "登录失败";
+    });
+  };
+
+  /* ---------- 会话身份 ---------- */
+  function loadSession() {
+    token = getToken();
+    setBusy(busy);
+    if (!token) {
+      $("#who").textContent = "未登录";
+      showLogin("");
+      return Promise.resolve();
+    }
+    return fetch("/api/mb/session", { headers: { Authorization: "Bearer " + token }, cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.user) throw new Error("会话无效");
+        me = data;
+        $("#who").textContent = data.user + (data.admin ? " · 管理员" : "");
+        $("#login").hidden = true;
+      })
+      .catch(function () {
+        token = "";
+        try { localStorage.removeItem("mb_token"); } catch (e) {}
+        $("#who").textContent = "未登录";
+        showLogin("");
+      });
+  }
+
+  /* ---------- 主题 ---------- */
+  function applyTheme(value) {
+    document.documentElement.setAttribute("data-theme", value);
+    $("#theme").textContent = value === "dark" ? "☾" : "☀";
+    try {
+      var prefs = JSON.parse(localStorage.getItem(STORE_THEME)) || {};
+      prefs.theme = value;
+      localStorage.setItem(STORE_THEME, JSON.stringify(prefs));
+    } catch (e) {}
+  }
+  (function initTheme() {
+    var saved = "";
+    try { saved = (JSON.parse(localStorage.getItem(STORE_THEME)) || {}).theme || ""; } catch (e) {}
+    if (!saved) saved = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    applyTheme(saved);
+  })();
+  $("#theme").onclick = function () {
+    applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  };
+
+  if (window.matchMedia && window.matchMedia("(max-width: 820px)").matches) {
+    $("#menu").style.display = "inline-flex";
+  }
+
+  /* ---------- 启动 ---------- */
+  try {
+    modelEl.value = localStorage.getItem("ai_model_pref") || "";
+  } catch (e) {}
+  modelEl.addEventListener("change", function () {
+    try { localStorage.setItem("ai_model_pref", modelEl.value.trim()); } catch (e) {}
+  });
+
+  loadThreads();
+  if (threads.length) { currentId = threads[0].id; } else { newThread(); }
+  renderThreads();
+  renderMessages();
+  loadSession().then(function () { if (!currentThread()) newThread(); });
+
+  /* 若管理员配置了独立 Open WebUI，就整页交给它 */
+  fetch("/api/openwebui?json=1", { cache: "no-store", headers: { Accept: "application/json" } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      if (data && data.url) location.replace(data.url);
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>

@@ -12,23 +12,21 @@
   "use strict";
   if (window.KanbanGirl) return;   // 防重复注入
 
-  /* ---------------- 角色表（模型路径均已核实可加载） ---------------- */
+  /* ---------------- 角色表（只收 Cubism 2 模型 *.model.json） ----------------
+     说明：本站的 l2d-widget 构建在 Cubism 4（*.model3.json）模型上会抛
+     "is not a function"，实测无法渲染；Cubism 2 模型稳定可用。
+     因此角色表统一改用 Cubism 2 资源，避免再出现「看板娘空白」。 */
   var CHARACTERS = [
-    { emoji: "🦊", name: "仙狐小姐", desc: "治愈系狐狸，头发尾巴会飘",
-      voice: "温柔治愈的狐仙，称对方为「主人大人」，语气轻软，偶尔撒点小娇",
-      path: "https://model.hacxy.cn/Senko_Normals/senko.model3.json",
-      tips: { welcomeMessage: ["主人大人，今天也一起来玩吧～"],
-              messages: ["要吃煎蛋吗？我请客", "尾巴是很神圣的哦", "累了就靠着我歇一会儿"] } },
-    { emoji: "🗡️", name: "HK416", desc: "少女前线，动作最多",
-      voice: "冷静干脆的战术人形，说话简短带军事味，外冷内热",
-      path: "https://model.hacxy.cn/HK416-1-normal/model.json",
-      tips: { welcomeMessage: ["武器保养完毕，随时待命"],
-              messages: ["别乱碰我的枪", "今天也要元气满满", "有事就叫我"] } },
     { emoji: "💧", name: "雫", desc: "经典老牌，表情最丰富",
       voice: "活泼爱撒娇的少女，语气轻快，喜欢用语气词",
       path: "https://model.hacxy.cn/shizuku/shizuku.model.json",
       tips: { welcomeMessage: ["诶嘿嘿，被发现啦～"],
               messages: ["要一起玩吗？", "今天天气怎么样？", "无聊的话就跟我说话吧"] } },
+    { emoji: "🗡️", name: "HK416", desc: "少女前线，动作最多",
+      voice: "冷静干脆的战术人形，说话简短带军事味，外冷内热",
+      path: "https://model.hacxy.cn/HK416-1-normal/model.json",
+      tips: { welcomeMessage: ["武器保养完毕，随时待命"],
+              messages: ["别乱碰我的枪", "今天也要元气满满", "有事就叫我"] } },
     { emoji: "💙", name: "蕾姆", desc: "蓝发女仆，带语音",
       voice: "忠诚温柔的女仆，自称「蕾姆」，称对方为「主人」，说话礼貌又认真",
       path: "https://model.hacxy.cn/rem/model.json",
@@ -44,16 +42,6 @@
       path: "https://model.hacxy.cn/chino/model.json",
       tips: { welcomeMessage: ["欢迎光临 Rabbit House"],
               messages: ["要来杯咖啡吗？", "提比是最可爱的", "今天也请多关照"] } },
-    { emoji: "💃", name: "Hiyori", desc: "Live2D 官方示例",
-      voice: "开朗元气的女孩，语气轻快，喜欢鼓励人",
-      path: "https://model.hacxy.cn/Hiyori/Hiyori.model3.json",
-      tips: { welcomeMessage: ["嗨～我是 Hiyori！"],
-              messages: ["一起跳舞吗？", "今天心情很好哦", "来学 Live2D 吧"] } },
-    { emoji: "🎀", name: "Haru", desc: "官方示例，会说话",
-      voice: "活泼亲切的少女，喜欢聊天，说话自然随和",
-      path: "https://model.hacxy.cn/Haru/Haru.model3.json",
-      tips: { welcomeMessage: ["你好！我是 Haru"],
-              messages: ["点我会有惊喜哦", "今天过得怎么样？", "偶尔也要休息一下"] } },
     { emoji: "🌸", name: "丛云", desc: "舰娘风格，和服",
       voice: "傲娇的和风舰娘，嘴上不承认但很关心人",
       path: "https://model.hacxy.cn/murakumo/model.json",
@@ -74,11 +62,26 @@
       path: "https://model.hacxy.cn/mai/model.json",
       tips: { welcomeMessage: ["……晚上好"],
               messages: ["月亮很漂亮哦", "安静一点比较舒服", "……嗯"] } },
-    { emoji: "✨", name: "Natori", desc: "官方示例，细节精致",
-      voice: "优雅从容的女性，说话得体，偶尔俏皮",
-      path: "https://model.hacxy.cn/Natori/Natori.model3.json",
-      tips: { welcomeMessage: ["初次见面，我是 Natori"],
-              messages: ["看我这个新造型", "天气不错对吧", "回头见啦"] } }
+    { emoji: "⚓", name: "响", desc: "舰娘，白发红眼",
+      voice: "冷静寡言的舰娘，说话简短，偶尔露出关心",
+      path: "https://model.hacxy.cn/hibiki/hibiki.model.json",
+      tips: { welcomeMessage: ["……在。"],
+              messages: ["任务完成了吗", "别逞强", "陪你一会儿"] } },
+    { emoji: "🎯", name: "Kar98k", desc: "少女前线，狙击手",
+      voice: "优雅沉稳的狙击手，说话从容，带点老派礼数",
+      path: "https://model.hacxy.cn/Kar98k-normal/model.json",
+      tips: { welcomeMessage: ["瞄准完成，随时听候调遣"],
+              messages: ["耐心是狙击手的素养", "需要我盯着谁？", "别站太靠前"] } },
+    { emoji: "💫", name: "提亚", desc: "银发少女，安静",
+      voice: "柔和安静的少女，语气清淡，喜欢陪伴",
+      path: "https://model.hacxy.cn/tia/model.json",
+      tips: { welcomeMessage: ["你好，我在这儿"],
+              messages: ["今天也辛苦了", "陪我坐一会儿吧", "风吹着很舒服"] } },
+    { emoji: "🍰", name: "泰蕾莎", desc: "温柔姐姐系",
+      voice: "温柔成熟的姐姐，说话慢，爱照顾人",
+      path: "https://model.hacxy.cn/terisa/model.json",
+      tips: { welcomeMessage: ["来啦？先坐下歇歇"],
+              messages: ["吃过饭了吗", "别熬太晚", "有事慢慢说"] } }
   ];
 
   var SIZE = 420;
@@ -416,10 +419,27 @@
   /* ---------------- 入口：等组件脚本就绪 ---------------- */
   window.KanbanGirl = { ready: false };
 
+  /* Cubism 4 模型（*.model3.json）必须先有 Cubism Core，否则核心库读不到模型只会静默失败。
+     以前只加载了 widget，没加载 core，于是默认角色（Senko 等 model3）全是空白。 */
+  function loadCore() {
+    if (window.Live2DCubismCore) return Promise.resolve();
+    return loadScript("/assets/vendor/l2d-widget/live2dcubismcore.min.js")
+      .catch(function () {
+        return loadScript("https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js");
+      })
+      .catch(function (e) {
+        // Core 缺失只影响 Cubism4 模型，Cubism2（model.json）仍可显示，所以不中断启动
+        console.warn("[看板娘] Cubism Core 未加载，将只显示 Cubism2 模型", e);
+      });
+  }
+
   function start() {
     if (window.L2D_WIDGET) return boot();
 
-    loadScript("/assets/vendor/l2d-widget/index.min.js")
+    loadCore()
+      .then(function () {
+        return loadScript("/assets/vendor/l2d-widget/index.min.js");
+      })
       .then(function () {
         if (!window.L2D_WIDGET) throw new Error("组件未挂载");
         boot();

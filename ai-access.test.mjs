@@ -233,23 +233,29 @@ test("站内 AI 对话入口全部切换到 Open WebUI，旧链接继续可用",
   assert.match(legacy, /http-equiv="refresh" content="0; url=\/openwebui"/);
   assert.doesNotMatch(legacy, /SiteAI\.fetch/);
   const vercel = JSON.parse(await readFile(new URL("vercel.json", ROOT), "utf8"));
+  const ai = await readFile(new URL("ai.html", ROOT), "utf8");
+  assert.match(ai, /SiteAI\.fetch\("\/api\/chat"/);
+  assert.match(ai, /\/api\/openwebui\?json=1/);
   for (const source of ["/openwebui", "/openwebui/", "/chat.html"]) {
-    assert.ok(vercel.rewrites.some(r => r.source === source && r.destination === "/api/openwebui"), source);
+    assert.ok(vercel.rewrites.some(r => r.source === source && r.destination === "/ai.html"), source);
   }
 });
 
-test("Open WebUI 跳转只使用配置地址，不回退到旧聊天", async () => {
+test("Open WebUI 跳转只使用配置地址，否则回到站内对话页", async () => {
   const source = await readFile(new URL("api/openwebui.js", ROOT), "utf8");
-  for (const [configured, expected] of [["https://chat.example.org/", 302], ["", 503], ["http://127.0.0.1:3001/", 503]]) {
+  for (const [configured, location] of [
+    ["https://chat.example.org/", "https://chat.example.org/"],
+    ["", "/ai.html"],
+    ["http://127.0.0.1:3001/", "/ai.html"]
+  ]) {
     const context = vm.createContext({ URL, process: { env: { OPENWEBUI_PUBLIC_URL: configured } } });
     const mod = new vm.SourceTextModule(source, { context });
     await mod.link(() => { throw new Error("Unexpected import"); });
     await mod.evaluate();
     const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(code) { this.code = code; return this; }, end(body) { this.body = body; } };
     mod.namespace.default({ method: "GET", headers: { host: "site.example.org" } }, res);
-    assert.equal(res.code, expected);
-    if (expected === 302) assert.equal(res.headers.Location, configured);
-    else assert.doesNotMatch(res.body, /chat\.html/);
+    assert.equal(res.code, 302);
+    assert.equal(res.headers.Location, location);
   }
 });
 

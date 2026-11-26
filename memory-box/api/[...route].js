@@ -215,6 +215,46 @@ async function serveFile(req, res, url) {
   return undefined;
 }
 
+/** 按存储对象名直接输出文件：聊天附件预览与下载（调用方已做权限校验） */
+async function sendStoredFile(req, res, storedPath, name, url) {
+  const row = await files.statRow(storedPath);
+  if (!row || row.is_dir || !row.storage) return fail(res, 404, "文件不存在");
+  const size = Number(row.size) || 0;
+  const parsed = parseRange(req.headers.range, size);
+  if (parsed.status === 416) {
+    res.statusCode = 416;
+    res.setHeader("Content-Range", `bytes */${size}`);
+    return res.end();
+  }
+  const rangeHeader = parsed.status === 206 ? `bytes=${parsed.start}-${parsed.start + parsed.length - 1}` : undefined;
+  const upstream = req.method === "HEAD"
+    ? await storageHead(storedPath, row.storage)
+    : await storageGet(storedPath, rangeHeader, row.storage);
+  if (!upstream.ok) return fail(res, 502, "文件读取失败，请稍后重试");
+  const type = mime(name || storedPath) || "application/octet-stream";
+  const inline = /^(image\/|application\/pdf|text\/|audio\/|video\/)/.test(type);
+  const safe = String(name || "file").replace(/["\\\r\n]/g, "_");
+  res.statusCode = parsed.status === 206 ? 206 : 200;
+  res.setHeader("Content-Type", type);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, max-age=300");
+  res.setHeader("Accept-Ranges", "bytes");
+  res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(safe)}`);
+  if (parsed.status === 206) {
+    res.setHeader("Content-Range", `bytes ${parsed.start}-${parsed.start + parsed.length - 1}/${size}`);
+    res.setHeader("Content-Length", String(parsed.length));
+  } else if (size) {
+    res.setHeader("Content-Length", String(size));
+  }
+  if (req.method === "HEAD" || !upstream.body) return res.end();
+  const { Readable } = await import("node:stream");
+  await new Promise((resolve, reject) => {
+    res.on("finish", resolve);
+    res.on("error", reject);
+    Readable.fromWeb(upstream.body).pipe(res);
+  });
+}
+
 async function uploadFile(req, res, url) {
   const id = await auth.identity(req);
   if (!id) return fail(res, 401, "请先登录");
@@ -472,6 +512,14 @@ async function handleGet(req, res, url, route) {
     const content = bytes ? bytes.toString("utf8") : "";
     const version = sha256(Buffer.from(content, "utf8"));
     return json(res, { version, text: content, etag: `W/"${version.slice(0, 24)}"` });
+  }
+
+  /* 聊天附件读取：只有该会话的参与者能取到（点开文件消息、图片预览都用它） */
+  if (route === "/api/chat/file") {
+    if (!id) return fail(res, 401, "请先登录");
+    const attachment = await chat.attachment(id, query("peer") || "group", Number(query("message") || 0));
+    if (!attachment) return fail(res, 404, "附件不存在或无权查看");
+    return await sendStoredFile(req, res, attachment.source, attachment.name, url);
   }
 
   if (route === "/api/list") {
