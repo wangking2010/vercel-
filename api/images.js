@@ -1,16 +1,41 @@
-import { randomUUID } from 'node:crypto';
-import { identity } from '../memory-box/lib/auth.js';
-import { fail, json, readJSON, SUPABASE_URL, SERVICE_KEY } from '../memory-box/lib/http.js';
-import { select, insert, update, newStorage, storagePut, storageGet, storageDelete } from '../memory-box/lib/supa.js';
+/* ============================================================
+   图片工作室接口
 
-const TABLE = 'site_image_works';
-const FIELDS = 'id,prompt,model,size,source_id,created_at,mime';
+   设计要点：
+   1. 不再依赖 site_image_works 表 —— 不建表也能用。生成的图直接以
+      二进制返回给浏览器，前端只在本次会话里展示，不写库。
+   2. 密钥由管理员（或首次配置的人）在页面上填写，加密存进 mb_secrets，
+      全站登录用户共用；接口永远不把密钥回传给前端。
+   3. 模型列表实时向上游 /models 拉取，拉不到就给内置候选。
+   4. 每日次数记在 mb_prefs（已有表），不需要新表。
+   ============================================================ */
+
+import { identity } from '../memory-box/lib/auth.js';
+import { fail, json, readJSON } from '../memory-box/lib/http.js';
+import { select, insert } from '../memory-box/lib/supa.js';
+import { setSecret, getSecret, secretStatus, deleteSecret } from '../memory-box/lib/secrets.js';
+
 const SIZES = new Set(['auto', '1024x1024', '1536x1024', '1024x1536']);
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const IN_MAX = 2 * 1024 * 1024;
 const OUT_MAX = 4 * 1024 * 1024;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const SECRET_NAME = 'image';
+const DAILY_LIMIT = 5;
+const DEFAULT_BASE = 'https://api-slb.micuapi.ai';
+const FREE_BASE = 'https://image.pollinations.ai';
+const FALLBACK_MODELS = {
+  free: ['flux', 'turbo'],
+  paid: ['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'dall-e-3']
+};
 const problem = (status, message) => Object.assign(new Error(message), { status, display: true });
+
+/* 管理员判定：mb_users.admin，或环境变量 ADMIN_USERS 里列出的账号。
+   后者是为了在数据库里懒得改、或不知道谁是 admin 时也能管密钥。 */
+function isAdmin(user) {
+  if (user && user.admin) return true;
+  const list = (process.env.ADMIN_USERS || '').split(',').map(x => x.trim()).filter(Boolean);
+  return !!user && list.includes(user.name);
+}
 
 function imageType(buf) {
   if (buf.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
@@ -38,7 +63,7 @@ async function readLimited(response, limit) {
       const { value, done } = await reader.read();
       if (done) return Buffer.concat(chunks, size);
       size += value.byteLength;
-      if (size > limit) throw problem(502, '生成的图片超过站点 4 MiB 上限，请尝试其他尺寸');
+      if (size > limit) throw problem(502, '生成的图片超过站点 4 MiB 上限，请换一个尺寸或模型');
       chunks.push(value);
     }
   } finally {
@@ -46,33 +71,97 @@ async function readLimited(response, limit) {
   }
 }
 
-function providerConfig() {
-  const key = (process.env.AI_IMAGE_API_KEY || '').trim();
-  if (!key) {
-    /* 没有配置付费密钥时，退回免密钥的公开生图服务：
-       小站开箱即可出图，不需要任何环境变量；配了 key 就优先走付费通道。 */
-    const base = (process.env.AI_IMAGE_FREE_BASE || 'https://image.pollinations.ai').trim().replace(/\/+$/, '');
-    if (!/^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/i.test(base)) return null;
-    return { free: true, base };
-  }
+function safeModel(name) {
+  const value = String(name || '').trim();
+  return /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,119}$/.test(value) ? value : '';
+}
+
+function normalizeBase(raw, fallback) {
   try {
-    const base = new URL(process.env.AI_IMAGE_BASE_URL || 'https://api-slb.micuapi.ai');
-    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) return null;
-    const prefix = base.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
-    const downloadHosts = new Set([base.hostname, ...(process.env.AI_IMAGE_DOWNLOAD_HOSTS || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean)]);
-    return {
-      key, base: `${base.origin}${prefix}/v1/images`, downloadHosts,
-      generateModel: process.env.AI_IMAGE_MODEL || 'gpt-image-2.5-flare',
-      editModel: process.env.AI_IMAGE_EDIT_MODEL || 'gpt-image-2.5-sunburst'
-    };
+    const url = new URL(String(raw || fallback || DEFAULT_BASE));
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return '';
+    return `${url.origin}${url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '')}`;
+  } catch { return ''; }
+}
+
+/* ---------- 偏好读写（复用 mb_prefs，不新增表） ---------- */
+async function getPref(name, k) {
+  try {
+    const rows = await select('mb_prefs', `name=eq.${encodeURIComponent(name)}&k=eq.${encodeURIComponent(k)}&select=v`);
+    return rows?.[0]?.v ?? null;
   } catch { return null; }
 }
 
-/* 免密钥通道：公开文生图服务，直接把提示词放在 URL 上 */
-async function generateFree(config, prompt, size) {
+async function setPref(name, k, v) {
+  try {
+    await insert('mb_prefs', { name, k, v }, { prefer: 'resolution=merge-duplicates,return=minimal' });
+    return true;
+  } catch { return false; }
+}
+
+/* ---------- 配置：页面密钥 > 环境变量 > 免密钥通道 ---------- */
+async function imageConfig() {
+  let saved = null;
+  try { saved = await getSecret(SECRET_NAME); } catch { saved = null; }
+  const savedKey = (saved?.secret || '').trim();
+  const envKey = (process.env.AI_IMAGE_API_KEY || '').trim();
+  const key = savedKey || envKey;
+  const baseRaw = (saved?.provider || '').trim() || process.env.AI_IMAGE_BASE_URL || DEFAULT_BASE;
+
+  if (key) {
+    const base = normalizeBase(baseRaw, DEFAULT_BASE);
+    if (base) {
+      const downloadHosts = new Set([new URL(base).hostname,
+        ...(process.env.AI_IMAGE_DOWNLOAD_HOSTS || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean)]);
+      return {
+        free: false, key, base,
+        modelsUrl: `${base}/v1/models`,
+        imagesUrl: `${base}/v1/images`,
+        downloadHosts,
+        source: savedKey ? 'saved' : 'env',
+        generateModel: process.env.AI_IMAGE_MODEL || 'gpt-image-2.5-flare',
+        editModel: process.env.AI_IMAGE_EDIT_MODEL || 'gpt-image-2.5-sunburst'
+      };
+    }
+  }
+
+  const freeBase = normalizeBase(process.env.AI_IMAGE_FREE_BASE || FREE_BASE, FREE_BASE);
+  if (!freeBase) return null;
+  return { free: true, base: freeBase, modelsUrl: `${freeBase}/models`, source: 'free' };
+}
+
+/* ---------- 模型列表：实时拉取，失败回内置候选 ---------- */
+const modelCache = new Map();
+
+async function listModels(config) {
+  const cacheKey = `${config.source}:${config.modelsUrl}`;
+  const hit = modelCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.models;
+  let models = [];
+  try {
+    const headers = config.free ? {} : { Authorization: `Bearer ${config.key}` };
+    const response = await fetch(config.modelsUrl, { headers, signal: AbortSignal.timeout(8000), redirect: 'error' });
+    if (response.ok) {
+      const raw = await response.text();
+      const data = JSON.parse(raw);
+      const arr = Array.isArray(data) ? data : (data.data || data.models || []);
+      models = arr
+        .map(x => (typeof x === 'string' ? x : x?.id || x?.name || x?.model || ''))
+        .map(safeModel)
+        .filter(Boolean);
+    }
+  } catch { /* 拉不到就用候选 */ }
+  models = Array.from(new Set(models)).slice(0, 60);
+  if (!models.length) models = FALLBACK_MODELS[config.free ? 'free' : 'paid'].slice();
+  modelCache.set(cacheKey, { at: Date.now(), models });
+  return models;
+}
+
+/* ---------- 免密钥通道 ---------- */
+async function generateFree(config, prompt, size, model) {
   const dims = size === 'auto' ? [1024, 1024] : size.split('x').map(Number);
   const seed = Math.floor(Math.random() * 1e9);
-  const query = `width=${dims[0]}&height=${dims[1]}&seed=${seed}&nologo=true&model=flux`;
+  const query = `width=${dims[0]}&height=${dims[1]}&seed=${seed}&nologo=true&model=${encodeURIComponent(model || 'flux')}`;
   const url = `${config.base}/prompt/${encodeURIComponent(prompt)}?${query}`;
   const signal = AbortSignal.timeout(48_000);
   try {
@@ -92,6 +181,7 @@ async function generateFree(config, prompt, size) {
   }
 }
 
+/* ---------- 付费通道 ---------- */
 async function generate(config, prompt, size, reference, model) {
   const headers = { Authorization: `Bearer ${config.key}` };
   let body;
@@ -107,15 +197,14 @@ async function generate(config, prompt, size, reference, model) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ model, prompt, size, n: 1 });
   }
-  // 不自动重试付费请求；全程共用一个生成与下载时限。
   const signal = AbortSignal.timeout(48_000);
   try {
-    const response = await fetch(`${config.base}/${reference ? 'edits' : 'generations'}`, { method: 'POST', headers, body, signal, redirect: 'error' });
+    const response = await fetch(`${config.imagesUrl}/${reference ? 'edits' : 'generations'}`, { method: 'POST', headers, body, signal, redirect: 'error' });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
       if (response.status === 429) throw problem(429, '生图服务额度或频率已达上限');
-      if ([401, 402, 403].includes(response.status)) throw problem(502, '生图服务的密钥、余额或权限需要管理员检查');
-      if ([400, 422].includes(response.status)) throw problem(422, '生图服务拒绝了本次输入，请调整提示词或参考图');
+      if ([401, 402, 403].includes(response.status)) throw problem(502, '生图密钥、余额或权限有问题，请联系管理员');
+      if ([400, 404, 422].includes(response.status)) throw problem(422, '生图服务拒绝了本次输入，请换提示词或换一个模型');
       throw problem(502, '生图服务暂时不可用');
     }
     const data = JSON.parse((await readLimited(response, 6 * 1024 * 1024)).toString('utf8'));
@@ -133,99 +222,144 @@ async function generate(config, prompt, size, reference, model) {
     throw problem(502, '生图服务没有返回可用图片');
   } catch (error) {
     if (error.display) throw error;
-    if (signal.aborted) throw problem(504, '生成等待超时，上游可能已受理；站点不会自动重试');
+    if (signal.aborted) throw problem(504, '生成等待超时，站点不会自动重试');
     throw problem(502, '无法读取生图服务的返回结果');
   }
+}
+
+/* ---------- 每日次数（记在 mb_prefs，不建表） ---------- */
+async function takeQuota(name) {
+  const today = new Date().toISOString().slice(0, 10);
+  const saved = await getPref(name, 'imgquota');
+  const used = saved && saved.day === today ? Number(saved.n) || 0 : 0;
+  if (used >= DAILY_LIMIT) return { ok: false, left: 0 };
+  await setPref(name, 'imgquota', { day: today, n: used + 1 });
+  return { ok: true, left: DAILY_LIMIT - used - 1 };
 }
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
-    if (!['GET', 'POST'].includes(req.method)) {
-      res.setHeader('Allow', 'GET, POST');
+    if (!['GET', 'POST', 'DELETE'].includes(req.method)) {
+      res.setHeader('Allow', 'GET, POST, DELETE');
       return fail(res, 405, '不支持的请求方法');
     }
-    if (!SUPABASE_URL || !SERVICE_KEY) return fail(res, 503, '小站账号或存储服务未配置');
     const user = await identity(req);
     if (!user) return fail(res, 401, '请先登录小站');
-    const owner = `owner=eq.${encodeURIComponent(user.profile || user.name)}`;
-    const config = providerConfig();
-    // 免密钥通道对所有已登录账号开放（仍受每日 5 次上限约束）；付费通道只看白名单。
-    const canGenerate = !!(config && config.free) || user.admin || (process.env.AI_IMAGE_ALLOWED_USERS || '').split(',').some(name => name.trim() === user.name);
-    const lookup = async id => {
-      if (typeof id !== 'string' || !UUID.test(id)) throw problem(400, '作品编号无效');
-      const [row] = (await select(TABLE, `${owner}&id=eq.${id}&mime=not.is.null&select=mime,storage`)) || [];
-      if (!row?.storage || !MIME[row.mime]) throw problem(404, '找不到这幅作品');
-      return row;
-    };
+
+    /* ===== 读状态 ===== */
     if (req.method === 'GET') {
-      const id = new URL(req.url, 'http://localhost').searchParams.get('id');
-      if (id !== null) {
-        const row = await lookup(id);
-        const object = await storageGet(id, undefined, row.storage);
-        if (!object.ok) return fail(res, 502, '云端图片读取失败');
-        const bytes = await readLimited(object, OUT_MAX);
-        res.statusCode = 200;
-        res.setHeader('Content-Type', row.mime);
-        return res.end(bytes);
+      const config = await imageConfig();
+      let hasSaved = false;
+      try { hasSaved = (await secretStatus(SECRET_NAME)).has; } catch { hasSaved = false; }
+      const ownerPref = await getPref(user.name, 'image_key_owner');
+      const keyOwner = typeof ownerPref?.name === 'string' ? ownerPref.name : '';
+
+      if (new URL(req.url, 'http://localhost').searchParams.get('models') === '1') {
+        if (!config) return json(res, { models: [], source: 'none' });
+        return json(res, { models: await listModels(config), source: config.source });
       }
-      const items = (await select(TABLE, `${owner}&mime=not.is.null&select=${FIELDS}&order=created_at.desc,id.desc&limit=50`)) || [];
-      return json(res, { items, canGenerate, configured: !!config, free: !!(config && config.free) });
+
+      return json(res, {
+        configured: !!config,
+        free: !!config?.free,
+        source: config?.source || 'none',
+        hasSavedKey: hasSaved,
+        keyOwner,
+        canEditKey: isAdmin(user) || !hasSaved || keyOwner === user.name,
+        isAdmin: isAdmin(user),
+        // 免密钥通道对全部登录用户开放；配了密钥后同样对全部登录用户开放（这就是“所有人都用”）
+        canGenerate: !!config,
+        dailyLimit: DAILY_LIMIT
+      });
     }
-    if (!canGenerate) return fail(res, 403, '此账号没有生图权限，请联系小站管理员');
-    if (!config) return fail(res, 503, '生图服务尚未配置');
+
+    /* ===== 删除密钥：只有管理员或配置者 ===== */
+    if (req.method === 'DELETE') {
+      const ownerPref = await getPref(user.name, 'image_key_owner');
+      const keyOwner = typeof ownerPref?.name === 'string' ? ownerPref.name : '';
+      if (!isAdmin(user) && keyOwner !== user.name) return fail(res, 403, '只有管理员或最初配置的人可以清除');
+      try { await deleteSecret(SECRET_NAME); } catch { /* 没配置也算成功 */ }
+      modelCache.clear();
+      return json(res, { ok: true });
+    }
+
+    /* ===== 写操作 ===== */
     const input = await readJSON(req, 3 * 1024 * 1024);
+    const action = typeof input?.action === 'string' ? input.action : '';
+
+    if (action === 'key') {
+      const ownerPref = await getPref(user.name, 'image_key_owner');
+      const keyOwner = typeof ownerPref?.name === 'string' ? ownerPref.name : '';
+      let hasSaved = false;
+      try { hasSaved = (await secretStatus(SECRET_NAME)).has; } catch { hasSaved = false; }
+      if (!isAdmin(user) && hasSaved && keyOwner !== user.name) {
+        return fail(res, 403, '密钥已由管理员配置，只有管理员或最初配置的人可以修改');
+      }
+      const key = typeof input.key === 'string' ? input.key.trim() : '';
+      if (!key || key.length > 400 || !/^[\x21-\x7e]+$/.test(key)) return fail(res, 400, '密钥格式不正确');
+      const base = normalizeBase(input.base, DEFAULT_BASE);
+      if (!base) return fail(res, 400, '接口地址必须是 https 开头的合法网址');
+      const result = await setSecret(SECRET_NAME, key, base);
+      if (result?.error) return fail(res, 503, result.error + '（需要在 Vercel 配置 MB_SECRET_KEY）');
+      if (!keyOwner) await setPref(user.name, 'image_key_owner', { name: user.name });
+      modelCache.clear();
+      const models = await listModels(await imageConfig());
+      return json(res, { ok: true, models });
+    }
+
+    if (action === 'models') {
+      const config = await imageConfig();
+      if (!config) return json(res, { models: [] });
+      return json(res, { models: await listModels(config) });
+    }
+
+    /* ===== 生成 ===== */
+    const config = await imageConfig();
+    if (!config) return fail(res, 503, '生图服务尚未配置');
+
     const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : '';
     const size = input?.size || '1024x1024';
     if (!prompt || prompt.length > 2000 || !SIZES.has(size)) return fail(res, 400, '请输入 1–2000 字的提示词，并选择有效尺寸');
-    if (input.source_id !== undefined && input.reference !== undefined) return fail(res, 400, '只能选择一张参考图');
+
     let reference;
-    if (input.source_id !== undefined) {
-      const row = await lookup(input.source_id);
-      const object = await storageGet(input.source_id, undefined, row.storage);
-      if (!object.ok) return fail(res, 502, '参考作品读取失败');
-      reference = await readLimited(object, OUT_MAX);
-      if (!imageType(reference)) return fail(res, 422, '参考作品格式不受支持');
-    } else if (input.reference !== undefined) {
+    if (input.reference !== undefined) {
       reference = fromBase64(input.reference, IN_MAX, 400);
     }
     if (config.free && reference) {
-      return fail(res, 422, '当前是免密钥出图模式，暂不支持参考图；配好 AI_IMAGE_API_KEY 后即可用图改图');
+      return fail(res, 422, '当前是免密钥出图模式，暂不支持参考图；配置密钥后即可用图改图');
     }
-    const id = randomUUID();
-    const model = reference ? config.editModel : (config.free ? 'flux' : config.generateModel);
-    let reserved = false;
-    for (let slot = 1; slot <= 5; slot++) {
-      try {
-        await insert(TABLE, { id, owner: user.profile || user.name, slot, prompt, size, model, source_id: input.source_id || null }, { prefer: 'return=minimal' });
-        reserved = true;
-        break;
-      } catch (error) {
-        // UTC 日限额由数据库唯一约束保护，并发请求也不能超额。
-        if (error.status !== 409) throw error;
-      }
-    }
-    if (!reserved) return fail(res, 429, '今日生图尝试已达 5 次（世界标准时间每日重置）');
-    const bytes = config.free ? await generateFree(config, prompt, size) : await generate(config, prompt, size, reference, model);
+
+    const requested = safeModel(input.model);
+    const available = await listModels(config);
+    const model = requested && available.includes(requested)
+      ? requested
+      : reference
+        ? (config.editModel || available[0] || 'gpt-image-2.5-sunburst')
+        : (config.free ? (available[0] || 'flux') : (config.generateModel || available[0]));
+
+    const quota = await takeQuota(user.name);
+    if (!quota.ok) return fail(res, 429, `今日生图已达 ${DAILY_LIMIT} 次（世界标准时间每日重置）`);
+
+    const bytes = config.free
+      ? await generateFree(config, prompt, size, model)
+      : await generate(config, prompt, size, reference, model);
+
     const mime = imageType(bytes);
     if (!mime) return fail(res, 502, '生图服务返回的不是支持的图片');
-    const storage = newStorage(id, user.profile || user.name);
-    await storagePut(id, bytes, mime, storage);
-    let item;
-    try {
-      const [row] = (await update(TABLE, `${owner}&id=eq.${id}&select=${FIELDS}`, { mime, storage })) || [];
-      item = row;
-      if (!item) throw new Error('Missing updated row');
-    } catch (error) {
-      // 若写入结果不明确，先保留对象，避免数据库已保存时留下断链。
-      if (error.status >= 400 && error.status < 500) await storageDelete([id], [storage]).catch(() => {});
-      throw error;
-    }
-    return json(res, { item }, 201);
+
+    // 直接回二进制，不落库、不建表；浏览器拿到就能预览、下载、存进记忆宝。
+    res.statusCode = 200;
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('X-Image-Model', encodeURIComponent(model));
+    res.setHeader('X-Image-Source', config.free ? 'free' : 'key');
+    res.setHeader('X-Quota-Left', String(quota.left));
+    return res.end(bytes);
   } catch (error) {
     if (error.display) return fail(res, error.status, error.message);
     if (error.status === 413) return fail(res, 413, '参考图超过大小上限');
-    return fail(res, 503, '作品服务暂不可用，请管理员检查数据库迁移与存储配置');
+    return fail(res, 503, '作品服务暂不可用，请管理员检查 MB_SECRET_KEY 与存储配置');
   }
 }

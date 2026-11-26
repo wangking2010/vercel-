@@ -3,234 +3,200 @@
 
   const $ = id => document.getElementById("studio-" + id);
   const MAX_REFERENCE = 2 * 1024 * 1024;
-  const MAX_CABINET = 4 * 1024 * 1024;
-  const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+  const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
   const token = window.MB && window.MB.token();
-  const saved = new Set();
-  const saving = new Set();
   const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 
   let items = [];
   let current = null;
-  let resultBlob = null;
-  let resultUrl = "";
-  let previewRequest = null;
   let reference = null;
   let referenceUrl = "";
   let referenceVersion = 0;
   let reading = false;
   let generating = false;
-  let loadingHistory = false;
+  let saving = false;
   let canGenerate = false;
+  let dailyLimit = 5;
+  let seq = 0;
+  const saved = new Set();
 
   function status(id, text = "", kind = "") {
     const node = $(id);
+    if (!node) return;
     node.textContent = text;
     node.dataset.kind = kind;
   }
 
+  function verifySession() {
+    if (!token || (window.MB && window.MB.token() !== token)) throw new Error("登录已失效，请重新登录。");
+  }
+
   function updateControls() {
     $("inputs").disabled = !canGenerate || generating;
-    $("submit").disabled = reading || loadingHistory;
+    $("submit").disabled = reading || generating || !canGenerate;
     $("submit").textContent = generating ? "正在生成…" : reference ? "按提示修改" : "生成图片";
-    $("edit").disabled = !canGenerate || generating || !current;
-    $("save").disabled = !resultBlob || !current || saving.has(current.id) || saved.has(current.id);
-    $("save").textContent = current && saving.has(current.id) ? "正在存入…" : current && saved.has(current.id) ? "已存入文件柜" : "存入文件柜";
-    $("refresh").disabled = loadingHistory || generating;
+    $("edit").disabled = generating || !current;
+    $("save").disabled = !current || saving || saved.has(current.id);
+    $("save").textContent = saving ? "正在保存…" : current && saved.has(current.id) ? "已存到记忆宝" : "存到记忆宝";
   }
 
-  function verifySession() {
-    if (!token || window.MB.token() !== token) throw new Error("登录已失效，请重新登录。");
-  }
+  /* ---------------- 接口 ---------------- */
 
-  async function request(path = "", { body, signal } = {}) {
+  async function call(path, { method = "GET", body } = {}) {
     verifySession();
     let response;
     try {
       response = await fetch("/api/images" + path, {
-        method: body ? "POST" : "GET",
-        headers: body ? { Authorization: "Bearer " + token, "Content-Type": "application/json" } : { Authorization: "Bearer " + token },
+        method,
+        headers: body
+          ? { Authorization: "Bearer " + token, "Content-Type": "application/json" }
+          : { Authorization: "Bearer " + token },
         body: body ? JSON.stringify(body) : undefined,
         cache: "no-store",
-        redirect: "error",
-        signal
+        redirect: "error"
       });
     } catch (error) {
-      if (error.name === "AbortError") throw error;
       throw new Error("无法连接图片服务，请检查网络后重试。");
     }
-    verifySession();
     if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      const detail = data && typeof data.error === "string" ? data.error : "";
+      let detail = "";
+      try {
+        const data = await response.json();
+        if (data && typeof data.error === "string") detail = data.error;
+      } catch (_) { /* 非 JSON 错误 */ }
       if (response.status === 401) throw new Error("登录已失效，请重新登录。");
       if (response.status === 429) throw new Error(detail || "请求过于频繁，请稍后再试。");
-      if (response.status === 504) throw new Error("生成服务响应超时，可先刷新历史确认是否有新作品。");
+      if (response.status === 504) throw new Error("生成服务响应超时，请稍后重试。");
       throw new Error(detail || "图片服务请求失败（" + response.status + "）。");
     }
     return response;
   }
 
+  async function loadConfig() {
+    const data = await (await call("")).json();
+    canGenerate = data.canGenerate === true;
+    dailyLimit = Number(data.dailyLimit) || 5;
+    const badge = data.free
+      ? "免密钥通道 · 每日 " + dailyLimit + " 次"
+      : data.configured
+        ? "密钥已配置 · 每日 " + dailyLimit + " 次"
+        : "生成服务未就绪";
+    status("access", badge, data.configured ? "" : "error");
+    $("key").hidden = data.canEditKey !== true;
+    if (data.canEditKey !== true) $("key").open = false;
+    status("key-status", data.hasSavedKey ? "当前使用服务端保存的密钥（由 " + (data.keyOwner || "管理员") + " 配置）" : "");
+    return data;
+  }
+
+  async function loadModels() {
+    try {
+      const data = await (await call("?models=1")).json();
+      const list = Array.isArray(data.models) ? data.models : [];
+      const select = $("model");
+      const keep = select.value;
+      select.replaceChildren(new Option("自动（推荐）", ""));
+      for (const name of list) select.appendChild(new Option(name, name));
+      select.value = list.includes(keep) ? keep : "";
+      status("model-help", list.length ? "共 " + list.length + " 个可用模型。" : "没有读到模型列表，将使用默认模型。");
+    } catch (error) {
+      status("model-help", "读取模型列表失败：" + error.message);
+    }
+  }
+
+  /* ---------------- 参考图 ---------------- */
+
+  function readBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+      reader.onerror = () => reject(new Error("无法读取参考图，请重新选择。"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
   async function rasterType(blob) {
     const bytes = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
-    const starts = (...signature) => signature.every((byte, index) => bytes[index] === byte);
+    const starts = (...sig) => sig.every((b, i) => bytes[i] === b);
     if (starts(137, 80, 78, 71, 13, 10, 26, 10)) return "image/png";
     if (starts(255, 216, 255)) return "image/jpeg";
     if (starts(82, 73, 70, 70) && bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80) return "image/webp";
     return "";
   }
 
-  function readReference(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
-      reader.onerror = () => reject(new Error("无法读取参考图，请重新选择。"));
-      reader.onabort = reader.onerror;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  function replaceReference(next, previewBlob = null) {
+  function replaceReference(blob, label) {
     const image = $("source-image");
     image.removeAttribute("src");
     if (referenceUrl) URL.revokeObjectURL(referenceUrl);
-    referenceUrl = previewBlob ? URL.createObjectURL(previewBlob) : "";
+    referenceUrl = blob ? URL.createObjectURL(blob) : "";
     if (referenceUrl) image.src = referenceUrl;
     image.hidden = !referenceUrl;
-    reference = next;
-    $("source").hidden = !next;
-    $("source-name").textContent = next ? next.label : "";
+    reference = blob ? { blob, label } : null;
+    $("source").hidden = !blob;
+    $("source-name").textContent = blob ? label : "";
     $("file").value = "";
     updateControls();
   }
 
-  function validItem(item) {
-    return !!item && typeof item.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id);
-  }
+  /* ---------------- 作品 ---------------- */
 
   function metadata(item) {
-    const date = item.created_at ? new Date(item.created_at) : null;
-    const size = item.size === "auto" ? "自动尺寸" : item.size && String(item.size).replace("x", " × ");
-    return [item.source_id ? "基于历史图编辑" : "作品", size, item.model,
-      date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : ""].filter(Boolean).join(" · ");
+    const date = item.at ? new Date(item.at) : null;
+    const size = item.size === "auto" ? "自动尺寸" : String(item.size || "").replace("x", " × ");
+    return [size, item.model, date ? dateFormat.format(date) : ""].filter(Boolean).join(" · ");
   }
 
-  function markCurrent() {
-    for (const button of $("history").querySelectorAll("button")) {
-      button.setAttribute("aria-pressed", String(!!current && button.dataset.id === current.id));
-    }
-  }
-
-  function renderHistory() {
+  function renderItems() {
     const fragment = document.createDocumentFragment();
     for (const item of items) {
       const li = document.createElement("li");
       const button = document.createElement("button");
-      const title = document.createElement("span");
-      const meta = document.createElement("span");
       button.type = "button";
       button.dataset.id = item.id;
+      button.setAttribute("aria-pressed", String(!!current && current.id === item.id));
+      if (item.url) {
+        const img = document.createElement("img");
+        img.src = item.url;
+        img.alt = "";
+        img.loading = "lazy";
+        button.appendChild(img);
+      }
+      const title = document.createElement("span");
       title.textContent = String(item.prompt || "无提示词").replace(/\s+/g, " ");
+      const meta = document.createElement("span");
       meta.className = "studio-hint";
       meta.textContent = metadata(item);
       button.append(title, meta);
-      button.addEventListener("click", () => showResult(item, true));
-      li.append(button);
-      fragment.append(li);
+      button.addEventListener("click", () => showItem(item));
+      li.appendChild(button);
+      fragment.appendChild(li);
     }
     $("history").replaceChildren(fragment);
-    markCurrent();
-    status("history-status", items.length ? "" : "还没有作品。生成的图片会出现在这里。");
+    status("history-status", items.length ? "" : "还没有作品。生成后会出现在这里，刷新页面即清空。");
   }
 
-  function clearResult() {
-    if (previewRequest) previewRequest.abort();
-    previewRequest = null;
-    $("result").hidden = true;
-    $("result").removeAttribute("src");
-    $("download").hidden = true;
-    $("download").removeAttribute("href");
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
-    resultUrl = "";
-    resultBlob = null;
-  }
-
-  async function showResult(item, reveal = false) {
-    clearResult();
+  function showItem(item) {
     current = item;
+    $("result").hidden = false;
+    $("result").src = item.url;
+    $("preview-status").hidden = true;
+    status("preview-status");
     $("caption").hidden = false;
-    $("result-actions").hidden = false;
     $("result-prompt").textContent = item.prompt || "无提示词";
     $("result-meta").textContent = metadata(item);
-    $("preview-status").hidden = false;
-    status("preview-status", "正在加载图片…");
-    status("save-status", saved.has(item.id) ? "已存入私人文件柜。" : "", "success");
-    markCurrent();
+    $("result-actions").hidden = false;
+    $("download").href = item.url;
+    $("download").download = "ai-" + item.id + "." + (EXT[item.blob.type] || "png");
+    $("download").hidden = false;
+    status("save-status", saved.has(item.id) ? "已存到记忆宝。" : "", "success");
+    renderItems();
     updateControls();
-    if (reveal) $("result-title").scrollIntoView({ block: "nearest" });
-
-    const controller = new AbortController();
-    previewRequest = controller;
-    try {
-      const response = await request("?id=" + encodeURIComponent(item.id), { signal: controller.signal });
-      const blob = await response.blob();
-      const mime = await rasterType(blob);
-      if (!mime) throw new Error("图片数据无效。");
-      if (previewRequest !== controller) return;
-      verifySession();
-      resultBlob = blob.type === mime ? blob : new Blob([blob], { type: mime });
-      resultUrl = URL.createObjectURL(resultBlob);
-      $("result").onload = () => {
-        if (previewRequest !== controller) return;
-        $("result").hidden = false;
-        $("preview-status").hidden = true;
-        status("preview-status");
-      };
-      $("result").onerror = () => {
-        if (previewRequest !== controller) return;
-        status("preview-status", "浏览器无法预览此图片，可尝试下载查看。", "error");
-      };
-      $("result").src = resultUrl;
-      $("download").href = resultUrl;
-      $("download").download = filename(item, resultBlob);
-      $("download").hidden = false;
-      updateControls();
-    } catch (error) {
-      if (previewRequest === controller) status("preview-status", "加载图片失败：" + error.message, "error");
-    }
   }
 
-  function filename(item, blob) {
-    return "ai-" + item.id + "." + EXTENSIONS[blob.type];
-  }
-
-  async function refreshHistory() {
-    if (loadingHistory) return;
-    loadingHistory = true;
-    updateControls();
-    status("history-status", "正在加载历史…");
-    try {
-      const data = await (await request()).json();
-      verifySession();
-      if (!data || !Array.isArray(data.items)) throw new Error("图片服务响应格式不正确。");
-      canGenerate = data.configured === true && data.canGenerate === true;
-      status("access", !data.configured ? "生成服务暂未配置" : !canGenerate ? "当前账号仅可查看历史" : data.free ? "免密钥出图 · 每日 5 次" : "可生成与编辑");
-      items = data.items.filter(validItem);
-      renderHistory();
-      if (!current && items.length) showResult(items[0]);
-    } catch (error) {
-      canGenerate = false;
-      status("access", "无法检查生成服务", "error");
-      status("history-status", "加载历史失败：" + error.message, "error");
-    } finally {
-      loadingHistory = false;
-      updateControls();
-    }
-  }
+  /* ---------------- 生成 ---------------- */
 
   $("file").addEventListener("change", async event => {
     const file = event.target.files[0];
-    if (!file || !canGenerate || generating) return;
+    if (!file || generating) return;
     const version = ++referenceVersion;
     reading = true;
     updateControls();
@@ -240,7 +206,7 @@
       const mime = await rasterType(file);
       if (!mime) throw new Error("请选择 PNG、JPEG 或 WebP 图片。");
       if (version !== referenceVersion) return;
-      replaceReference({ file, label: "本地参考图：" + file.name }, file.type === mime ? file : new Blob([file], { type: mime }));
+      replaceReference(file.type === mime ? file : new Blob([file], { type: mime }), "本地参考图：" + file.name);
     } catch (error) {
       if (version !== referenceVersion) return;
       event.target.value = "";
@@ -261,19 +227,18 @@
   });
 
   $("edit").addEventListener("click", () => {
-    if (!current || !canGenerate || generating) return;
+    if (!current || generating) return;
     referenceVersion++;
-    reading = false;
-    replaceReference({ sourceId: current.id, label: "历史作品：" + (current.prompt || "无提示词") }, resultBlob);
-    if (Array.from($("size").options).some(option => option.value === current.size)) $("size").value = current.size;
+    replaceReference(current.blob, "当前作品");
+    if (Array.from($("size").options).some(o => o.value === current.size)) $("size").value = current.size;
     $("prompt").placeholder = "例如：保留主体构图，把背景换成晴天的海边。";
-    status("form-status", "已选中参考图。请在提示词中说明希望修改什么。", "success");
+    status("form-status", "已选中参考图。请在提示词里说明要改什么。", "success");
     $("prompt").focus();
   });
 
   $("form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canGenerate || generating || reading || loadingHistory) return;
+    if (!canGenerate || generating || reading) return;
     const prompt = $("prompt").value.trim();
     if (!prompt) {
       status("form-status", "请填写提示词。", "error");
@@ -281,68 +246,168 @@
       return;
     }
     const payload = { prompt, size: $("size").value };
+    if ($("model").value) payload.model = $("model").value;
     generating = true;
     updateControls();
-    status("form-status", "正在生成，请不要关闭页面。图片完成后会保存到历史作品。");
+    status("form-status", "正在生成，通常需要 10–30 秒…");
     try {
-      if (reference && reference.file) payload.reference = await readReference(reference.file);
-      else if (reference && reference.sourceId) payload.source_id = reference.sourceId;
-      const data = await (await request("", { body: payload })).json();
-      verifySession();
-      if (!data || !validItem(data.item)) throw new Error("图片结果格式不正确，可刷新历史确认是否已有新作品。");
-      items = [data.item, ...items.filter(item => item.id !== data.item.id)];
-      renderHistory();
-      status("form-status", "图片已生成，并已保存到历史作品。", "success");
-      showResult(data.item, true);
+      if (reference && reference.blob) payload.reference = await readBase64(reference.blob);
+      const response = await call("", { method: "POST", body: payload });
+      const blob = await response.blob();
+      const mime = await rasterType(blob);
+      if (!mime) throw new Error("返回的不是有效图片。");
+      const model = decodeURIComponent(response.headers.get("X-Image-Model") || "");
+      const left = response.headers.get("X-Quota-Left");
+      const item = {
+        id: "w" + Date.now().toString(36) + (++seq),
+        prompt,
+        size: payload.size,
+        model,
+        at: Date.now(),
+        blob: blob.type === mime ? blob : new Blob([blob], { type: mime }),
+        url: ""
+      };
+      item.url = URL.createObjectURL(item.blob);
+      items = [item, ...items];
+      renderItems();
+      showItem(item);
+      status("form-status", "已生成。" + (left !== null ? "今日还剩 " + left + " 次。" : ""), "success");
     } catch (error) {
-      status("form-status", "未能取得生成结果：" + error.message, "error");
+      status("form-status", "生成失败：" + error.message, "error");
     } finally {
       generating = false;
       updateControls();
     }
   });
 
+  /* ---------------- 存到记忆宝 ---------------- */
+
+  function safeName(name) {
+    return String(name).replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 60) || "image";
+  }
+
+  async function mbCall(path, body) {
+    const response = await fetch("/api/mb" + path, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store"
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || (data && data.error)) throw new Error((data && data.error) || "请求失败（" + response.status + "）");
+    return data;
+  }
+
   $("save").addEventListener("click", async () => {
     const item = current;
-    const blob = resultBlob;
-    if (!item || !blob || saving.has(item.id) || saved.has(item.id)) return;
+    if (!item || saving || saved.has(item.id)) return;
+    saving = true;
+    updateControls();
+    status("save-status", "正在保存到记忆宝…");
     try {
-      if (blob.size > MAX_CABINET) throw new Error("图片超过文件柜 4 MiB 的单文件上限，请下载后压缩再上传。");
-      if (!window.Cloud || !Cloud.enabled) throw new Error("文件柜暂不可用，可先下载图片。");
-      verifySession();
-      saving.add(item.id);
-      updateControls();
-      status("save-status", "正在存入私人文件柜…");
-      const session = await Cloud.ready();
-      verifySession();
-      if (!session || !Cloud.userId()) throw new Error("无法同步文件柜登录，请刷新后重试。");
-      const name = filename(item, blob);
-      // 与文件柜页面的十六进制文件名约定保持一致。
-      const key = Array.from(new TextEncoder().encode(name), byte => byte.toString(16).padStart(2, "0")).join("");
-      await Cloud.fileUpload(blob, key);
+      const session = await window.MB.session();
+      const user = session && session.user && session.user.name;
+      if (!user) throw new Error("无法确认登录账号，请刷新后重试。");
+      const ext = EXT[item.blob.type] || "png";
+      const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+      const path = "/users/" + user + "/图片工作室/" + stamp + "-" + safeName(item.prompt.slice(0, 24)) + "." + ext;
+      const ticket = await mbCall("/upload/sign", { path, create: true, size: item.blob.size });
+      if (ticket && ticket.error) throw new Error(ticket.error);
+      const put = await fetch(ticket.upload, { method: "PUT", headers: ticket.headers || {}, body: item.blob });
+      if (!put.ok) throw new Error("上传失败（HTTP " + put.status + "）");
+      await mbCall("/upload/commit", { path, create: true, ticket: ticket.ticket });
       saved.add(item.id);
-      if (current === item) status("save-status", "已存入私人文件柜：" + name, "success");
+      status("save-status", "已存到记忆宝 → 图片工作室/" + path.split("/").pop(), "success");
     } catch (error) {
-      if (current === item) status("save-status", "保存失败：" + error.message, "error");
+      status("save-status", "保存失败：" + error.message, "error");
     } finally {
-      saving.delete(item.id);
+      saving = false;
       updateControls();
     }
   });
 
-  $("refresh").addEventListener("click", refreshHistory);
+  /* ---------------- 密钥 ---------------- */
+
+  $("key-save").addEventListener("click", async () => {
+    const key = $("key-value").value.trim();
+    const base = $("key-base").value.trim();
+    if (!key) {
+      status("key-status", "请先粘贴密钥。", "error");
+      $("key-value").focus();
+      return;
+    }
+    $("key-save").disabled = true;
+    status("key-status", "正在保存…");
+    try {
+      await call("", { method: "POST", body: base ? { action: "key", key, base } : { action: "key", key } });
+      $("key-value").value = "";
+      status("key-status", "已保存。全站登录用户现在都能出图。", "success");
+      await loadConfig();
+      await loadModels();
+    } catch (error) {
+      status("key-status", "保存失败：" + error.message, "error");
+    } finally {
+      $("key-save").disabled = false;
+    }
+  });
+
+  $("key-clear").addEventListener("click", async () => {
+    $("key-clear").disabled = true;
+    status("key-status", "正在清除…");
+    try {
+      await call("", { method: "DELETE" });
+      status("key-status", "已清除，已退回免密钥通道。", "success");
+      await loadConfig();
+      await loadModels();
+    } catch (error) {
+      status("key-status", "清除失败：" + error.message, "error");
+    } finally {
+      $("key-clear").disabled = false;
+    }
+  });
+
+  /* ---------------- 清空 / 生命周期 ---------------- */
+
+  $("refresh").addEventListener("click", () => {
+    if (!items.length) return;
+    for (const item of items) if (item.url) URL.revokeObjectURL(item.url);
+    items = [];
+    current = null;
+    saved.clear();
+    $("result").hidden = true;
+    $("result").removeAttribute("src");
+    $("download").hidden = true;
+    $("caption").hidden = true;
+    $("result-actions").hidden = true;
+    status("save-status");
+    status("preview-status", "生成图片后会出现在这里。");
+    $("preview-status").hidden = false;
+    renderItems();
+    updateControls();
+  });
+
   window.addEventListener("storage", event => {
     if (event.key === "mb_token" || event.key === null) {
       if (window.MB.token() !== token) location.reload();
     }
   });
-  window.addEventListener("pagehide", event => {
-    if (event.persisted) return;
-    clearResult();
+
+  window.addEventListener("pagehide", () => {
+    for (const item of items) if (item.url) URL.revokeObjectURL(item.url);
     if (referenceUrl) URL.revokeObjectURL(referenceUrl);
   });
-  window.addEventListener("pageshow", event => {
-    if (event.persisted && window.MB.token() !== token) location.reload();
-  });
-  refreshHistory();
+
+  (async function init() {
+    status("preview-status", "正在检查生成服务…");
+    try {
+      await loadConfig();
+      updateControls();
+      loadModels();
+    } catch (error) {
+      canGenerate = false;
+      status("access", "无法检查生成服务", "error");
+      status("preview-status", error.message, "error");
+      updateControls();
+    }
+  })();
 })();

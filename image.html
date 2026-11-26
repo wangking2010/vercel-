@@ -64,7 +64,13 @@
   .studio-history li button:hover, .studio-history li button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .studio-history li span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .studio-history .studio-hint { margin-top: 2px; }
+  .studio-history img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; margin-bottom: 6px; background: var(--code-bg); }
   .studio a:not([class]) { color: var(--accent); }
+  .studio-key { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .studio-key summary { cursor: pointer; font: 13px var(--font-ui); color: var(--ink-soft); letter-spacing: .5px; }
+  .studio-key[open] summary { color: var(--accent); margin-bottom: 8px; }
+  .studio-key input { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 9px 12px; background: var(--field); color: var(--ink); font: inherit; font-size: 15px; }
+  .studio-key .studio-actions { margin-top: 10px; }
   @media (max-width: 730px) {
     .studio { padding: 0 14px; }
     .studio-layout { grid-template-columns: minmax(0, 1fr); }
@@ -77,7 +83,7 @@
   <div class="logo">※ <b>椋羽</b></div>
   <div class="menu">
     <a href="index.html">首页</a>
-    <a href="files.html">文件柜</a>
+    <a href="memory/">记忆宝</a>
     <a href="/openwebui">AI 对话</a>
     <a href="image.html" aria-current="page">图片工作室</a>
   </div>
@@ -105,6 +111,13 @@
             <p id="studio-prompt-help" class="studio-hint">提交时，提示词和参考图会发送给生图服务。</p>
           </div>
           <div class="studio-field">
+            <label for="studio-model">模型</label>
+            <select id="studio-model">
+              <option value="">自动（推荐）</option>
+            </select>
+            <p id="studio-model-help" class="studio-hint">列表来自密钥可用的模型，由服务端实时读取。</p>
+          </div>
+          <div class="studio-field">
             <label for="studio-size">输出尺寸</label>
             <select id="studio-size">
               <option value="1024x1024">方图 · 1024 × 1024</option>
@@ -127,6 +140,24 @@
         </fieldset>
         <p id="studio-form-status" class="studio-status" role="status"></p>
       </form>
+
+      <details id="studio-key" class="studio-key" hidden>
+        <summary>生图密钥（管理员配置，全站共用）</summary>
+        <p class="studio-hint">密钥加密保存在服务端，接口不会回显；保存后所有人登录即可出图，费用记在这把密钥上。</p>
+        <div class="studio-field">
+          <label for="studio-key-value">密钥</label>
+          <input id="studio-key-value" type="password" autocomplete="new-password" placeholder="粘贴生图服务的 API Key">
+        </div>
+        <div class="studio-field">
+          <label for="studio-key-base">接口地址（可选）</label>
+          <input id="studio-key-base" type="url" placeholder="https://api-slb.micuapi.ai">
+        </div>
+        <div class="studio-actions">
+          <button id="studio-key-save" class="btn-solid" type="button">保存密钥</button>
+          <button id="studio-key-clear" class="icon-btn" type="button">清除密钥</button>
+        </div>
+        <p id="studio-key-status" class="studio-status" role="status"></p>
+      </details>
     </section>
 
     <section class="panel studio-panel" aria-labelledby="studio-result-title">
@@ -142,7 +173,7 @@
       <div id="studio-result-actions" class="studio-actions" hidden>
         <a id="studio-download" class="icon-btn" download hidden>下载图片</a>
         <button id="studio-edit" class="icon-btn" type="button" disabled>基于此图编辑</button>
-        <button id="studio-save" class="icon-btn" type="button" disabled>存入文件柜</button>
+        <button id="studio-save" class="icon-btn" type="button" disabled>存到记忆宝</button>
       </div>
       <p id="studio-save-status" class="studio-status" role="status"></p>
     </section>
@@ -150,19 +181,18 @@
 
   <section class="panel studio-panel studio-history" aria-labelledby="history-title">
     <div class="studio-head">
-      <h2 id="history-title">历史作品</h2>
-      <button id="studio-refresh" class="icon-btn" type="button">刷新历史</button>
+      <h2 id="history-title">本次作品</h2>
+      <button id="studio-refresh" class="icon-btn" type="button">清空</button>
     </div>
     <ol id="studio-history"></ol>
-    <p id="studio-history-status" class="studio-status" role="status">正在加载历史…</p>
+    <p id="studio-history-status" class="studio-status" role="status">还没有作品。</p>
   </section>
 </main>
 
-<footer>作品按账号私密保存 · 可另存至 <a href="files.html" style="color:var(--accent)">文件柜</a></footer>
+<footer>作品不落库，刷新页面即清空 · 想留住请点「存到记忆宝」</footer>
 
-<script src="assets/cloud-config.js"></script>
-<script src="assets/cloud.js"></script>
 <script src="assets/theme.js"></script>
 <script src="assets/image-studio.js"></script>
+<script src="assets/nav.js"></script>
 </body>
 </html>

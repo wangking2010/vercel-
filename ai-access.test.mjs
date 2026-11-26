@@ -224,7 +224,7 @@ test("游戏：实际叙事、chat/check 透传均带登录态，自定义地址
 });
 
 test("站内 AI 对话入口全部切换到 Open WebUI，旧链接继续可用", async () => {
-  for (const path of ["index.html", "files.html", "games.html"]) {
+  for (const path of ["index.html", "image.html", "games.html"]) {
     const html = await readFile(new URL(path, ROOT), "utf8");
     assert.match(html, /href="\/openwebui"/);
     assert.doesNotMatch(html, /href="(?:\/)?chat\.html"/);

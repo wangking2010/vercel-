@@ -837,11 +837,6 @@
     save.textContent = "存到我的文件";
     save.onclick = function () { saveAttachment(m, peer, save); };
     actions.appendChild(save);
-    var toCabinet = el("button");
-    toCabinet.type = "button";
-    toCabinet.textContent = "存到文件柜";
-    toCabinet.onclick = function () { saveToCabinet(m, peer, toCabinet); };
-    actions.appendChild(toCabinet);
     body.appendChild(actions);
 
     wrap.appendChild(icon);

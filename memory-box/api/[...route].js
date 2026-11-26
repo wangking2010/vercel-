@@ -485,13 +485,24 @@ async function handleGet(req, res, url, route) {
 
   if (route === "/api/usage/me") {
     if (!id) return fail(res, 401, "请先登录");
-    const [mine, shared] = await Promise.all([treeUsed(`/users/${id.name}`), treeUsed("/shared")]);
-    const { groups } = await files.usage();
-    return json(res, {
-      user: { used: mine, quota: USER_QUOTA },
-      shared: { used: shared, quota: SHARED_QUOTA },
-      groups
-    });
+    // 统计失败时返回降级结果，而不是 500 —— 否则前端整块「已用空间」会显示报错。
+    try {
+      const [mine, shared] = await Promise.all([treeUsed(`/users/${id.name}`), treeUsed("/shared")]);
+      const { groups } = await files.usage();
+      return json(res, {
+        user: { used: mine, quota: USER_QUOTA },
+        shared: { used: shared, quota: SHARED_QUOTA },
+        groups
+      });
+    } catch (error) {
+      console.error("usage/me failed", error);
+      return json(res, {
+        user: { used: 0, quota: USER_QUOTA },
+        shared: { used: 0, quota: SHARED_QUOTA },
+        groups: [],
+        degraded: true
+      });
+    }
   }
 
   if (route === "/api/prefs") {
