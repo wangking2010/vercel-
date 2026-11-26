@@ -515,7 +515,7 @@ async function handleGet(req, res, url, route) {
   }
 
   /* 聊天附件读取：只有该会话的参与者能取到（点开文件消息、图片预览都用它） */
-  if (route === "/api/chat/file") {
+  if (route === "/api/chatfile") {
     if (!id) return fail(res, 401, "请先登录");
     const attachment = await chat.attachment(id, query("peer") || "group", Number(query("message") || 0));
     if (!attachment) return fail(res, 404, "附件不存在或无权查看");
