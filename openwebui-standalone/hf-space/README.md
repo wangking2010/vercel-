@@ -34,4 +34,6 @@ pinned: false
 ## 部署完成后
 
 打开 Settings 里的 Direct URL，用它作为小站的 `OPENWEBUI_PUBLIC_URL` 即可。
-详细步骤见同目录上层的《部署到 HuggingFace-Spaces.md》。
+
+完整步骤见本地 `openwebui-standalone/部署到 HuggingFace-Spaces.md`，
+那份文件只供自己看，**不需要上传到 Space**。
