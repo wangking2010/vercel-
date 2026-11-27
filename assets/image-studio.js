@@ -85,6 +85,14 @@
     $("key").hidden = data.canEditKey !== true;
     if (data.canEditKey !== true) $("key").open = false;
     status("key-status", data.hasSavedKey ? "当前使用服务端保存的密钥（由 " + (data.keyOwner || "管理员") + " 配置）" : "");
+    /* 服务端没有可用的加密材料时，提前说清楚，不让用户白点保存 */
+    const save = $("key-save");
+    if (data.canStoreKey === false) {
+      save.disabled = true;
+      status("key-status", "服务端缺少加密材料，暂时无法保存密钥。", "error");
+    } else {
+      save.disabled = false;
+    }
     return data;
   }
 

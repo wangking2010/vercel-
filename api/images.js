@@ -13,7 +13,7 @@
 import { identity } from '../memory-box/lib/auth.js';
 import { fail, json, readJSON } from '../memory-box/lib/http.js';
 import { select, insert } from '../memory-box/lib/supa.js';
-import { setSecret, getSecret, secretStatus, deleteSecret } from '../memory-box/lib/secrets.js';
+import { setSecret, getSecret, secretStatus, deleteSecret, canStoreSecrets, usingBuiltinMaterial } from '../memory-box/lib/secrets.js';
 
 const SIZES = new Set(['auto', '1024x1024', '1536x1024', '1024x1536']);
 const IN_MAX = 2 * 1024 * 1024;
@@ -271,6 +271,8 @@ export default async function handler(req, res) {
         isAdmin: isAdmin(user),
         // 免密钥通道对全部登录用户开放；配了密钥后同样对全部登录用户开放（这就是“所有人都用”）
         canGenerate: !!config,
+        canStoreKey: canStoreSecrets(),
+        builtinKeyMaterial: usingBuiltinMaterial(),
         dailyLimit: DAILY_LIMIT
       });
     }
@@ -302,7 +304,7 @@ export default async function handler(req, res) {
       const base = normalizeBase(input.base, DEFAULT_BASE);
       if (!base) return fail(res, 400, '接口地址必须是 https 开头的合法网址');
       const result = await setSecret(SECRET_NAME, key, base);
-      if (result?.error) return fail(res, 503, result.error + '（需要在 Vercel 配置 MB_SECRET_KEY）');
+      if (result?.error) return fail(res, 503, result.error);
       if (!keyOwner) await setPref(user.name, 'image_key_owner', { name: user.name });
       modelCache.clear();
       const models = await listModels(await imageConfig());
@@ -360,6 +362,6 @@ export default async function handler(req, res) {
   } catch (error) {
     if (error.display) return fail(res, error.status, error.message);
     if (error.status === 413) return fail(res, 413, '参考图超过大小上限');
-    return fail(res, 503, '作品服务暂不可用，请管理员检查 MB_SECRET_KEY 与存储配置');
+    return fail(res, 503, '作品服务暂不可用，请管理员检查存储配置');
   }
 }
