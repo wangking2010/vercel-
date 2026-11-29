@@ -41,20 +41,24 @@
 
   /* ---------- 顶栏 ---------- */
   .bar {
+    position: relative; isolation: isolate;
     flex: none; height: 56px; display: flex; align-items: center; gap: 12px;
     padding: 0 16px; border-bottom: 1px solid var(--line);
     background: var(--panel); backdrop-filter: blur(14px);
+    transform: translateZ(0);
   }
   .bar h1 { font-size: 17px; font-weight: 400; letter-spacing: .06em; }
   .bar h1 b { font-weight: 600; }
   .bar .spacer { flex: 1; }
   .who { font-size: 13px; color: var(--muted); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar button.ghost {
-    background: transparent; border: 1px solid var(--line); border-radius: 999px;
-    padding: 5px 12px; font-size: 13px; color: var(--muted);
+    background: var(--field); border: 1px solid var(--line-hi); border-radius: 999px;
+    padding: 5px 12px; font-size: 13px; color: var(--ink-soft);
   }
   .bar button.ghost:hover { color: var(--ink); border-color: var(--accent); }
   #nav-back { display: none; }
+  /* 修复：右上角按钮在部分渲染环境下不绘制（合成层 bug），强制自身提升 GPU 层并加可见底色 */
+  #theme, #reload { transform: translateZ(0); }
 
   /* ---------- 主体 ---------- */
   #app {

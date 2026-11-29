@@ -376,7 +376,13 @@ async function signUpload(req, res, id, input) {
     localTickets.set(token, { path, owner: id.profile, create, until: Date.now() + 10 * 60 * 1000 });
     return json(res, { upload: `/api/mb/upload/local?token=${token}`, ticket: token, expires: 600 });
   }
-  return json(res, await issueUpload(id.profile, path, create, declared));
+  const issued = await issueUpload(id.profile, path, create, declared);
+  if (process.env.MB_UPLOAD_DIRECT !== "1") {
+    // 浏览器直连 Supabase Storage 在部分网络环境不可达（表现为 Failed to fetch），
+    // 默认改走服务器中转：PUT /api/mb/upload/proxy?ticket=…，由服务端转发到对象存储。
+    issued.upload = `/api/mb/upload/proxy?ticket=${issued.ticket}`;
+  }
+  return json(res, issued);
 }
 
 /** POST /api/upload/commit → 文件已在对象存储里，补上索引/大小/时间 */
@@ -420,6 +426,33 @@ async function localUpload(req, res, url) {
   await storagePut(ticket.path, buffer, String(req.headers["content-type"] || mime(ticket.path)), ticket.storage);
   ticket.size = buffer.length;
   ticket.uploaded = true;
+  return json(res, {});
+}
+
+/** PUT /api/upload/proxy?ticket=… —— 服务器代为 PUT 到对象存储（浏览器直连 Storage 不可达时的中转） */
+async function proxyUpload(req, res, url) {
+  const token = url.searchParams.get("ticket") || "";
+  if (!/^[0-9a-f]{64}$/.test(token)) return fail(res, 403, "上传凭证无效");
+  const rows = await select("mb_uploads", `token=eq.${token}&select=*`);
+  const row = rows?.[0];
+  if (!row || row.state !== "pending" || !Number.isFinite(Date.parse(row.until)) || Date.parse(row.until) <= Date.now()) {
+    return fail(res, 403, "上传凭证已失效，请重新上传");
+  }
+  const buffer = await readBody(req, MAX_UPLOAD);
+  const signed = await storageSignedUpload(row.path, 600, row.storage);
+  const upstream = await fetch(signed.upload, {
+    method: "PUT",
+    headers: {
+      ...(signed.headers || {}),
+      "x-upsert": "true",
+      "content-type": String(req.headers["content-type"] || mime(row.path) || "application/octet-stream"),
+    },
+    body: buffer,
+  });
+  if (!upstream.ok) {
+    const detail = (await upstream.text().catch(() => "")).slice(0, 200);
+    return fail(res, 502, `存储中转失败（${upstream.status}）${detail}`);
+  }
   return json(res, {});
 }
 
@@ -1099,6 +1132,10 @@ export default async function handler(req, res) {
       if (req.method !== "PUT") return fail(res, 405, "不支持的请求方法");
       if (!LOCAL_DIRECT) return fail(res, 404, "接口不存在");
       return await localUpload(req, res, url);
+    }
+    if (route === "/api/upload/proxy") {
+      if (req.method !== "PUT") return fail(res, 405, "不支持的请求方法");
+      return await proxyUpload(req, res, url);
     }
     if (req.method === "GET") return await handleGet(req, res, url, route);
     if (req.method === "POST") return await handlePost(req, res, url, route);
