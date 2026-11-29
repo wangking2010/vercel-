@@ -5,41 +5,105 @@
     }
   },
   "rewrites": [
-    { "source": "/api/mb/:a/:b", "destination": "/api/mb/deep?__p=:a/:b" },
-    { "source": "/memory", "destination": "/memory/index.html" },
-    { "source": "/memory/", "destination": "/memory/index.html" },
-    { "source": "/chatroom", "destination": "/chatroom.html" },
-    { "source": "/chatroom/", "destination": "/chatroom.html" },
-    { "source": "/openwebui", "destination": "/ai.html" },
-    { "source": "/openwebui/", "destination": "/ai.html" },
-    { "source": "/ai", "destination": "/ai.html" },
-    { "source": "/ai/", "destination": "/ai.html" },
-    { "source": "/chat.html", "destination": "/ai.html" },
-    { "source": "/wiki", "destination": "/wiki.html" },
-    { "source": "/wiki/", "destination": "/wiki.html" },
-    { "source": "/wiki/:path*", "destination": "/wiki.html" },
-    { "source": "/words/api/:path*", "destination": "/api/index.py" },
-    { "source": "/words", "destination": "/api/index.py" },
-    { "source": "/words/", "destination": "/api/index.py" },
-    { "source": "/words/:path*", "destination": "/api/index.py" }
+    {
+      "source": "/api/tts",
+      "destination": "/api/chat?tts=1"
+    },
+    {
+      "source": "/api/mb/:a/:b",
+      "destination": "/api/mb/deep?__p=:a/:b"
+    },
+    {
+      "source": "/memory",
+      "destination": "/memory/index.html"
+    },
+    {
+      "source": "/memory/",
+      "destination": "/memory/index.html"
+    },
+    {
+      "source": "/chatroom",
+      "destination": "/chatroom.html"
+    },
+    {
+      "source": "/chatroom/",
+      "destination": "/chatroom.html"
+    },
+    {
+      "source": "/openwebui",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/openwebui/",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/ai",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/ai/",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/chat.html",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/wiki",
+      "destination": "/wiki.html"
+    },
+    {
+      "source": "/wiki/",
+      "destination": "/wiki.html"
+    },
+    {
+      "source": "/wiki/:path*",
+      "destination": "/wiki.html"
+    },
+    {
+      "source": "/words/api/:path*",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/words",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/words/",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/words/:path*",
+      "destination": "/api/index.py"
+    }
   ],
   "headers": [
     {
       "source": "/memory/assets/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     },
     {
       "source": "/memory/pdfjs/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     },
     {
       "source": "/memory/pdfjs/(.*)\\.mjs",
       "headers": [
-        { "key": "Content-Type", "value": "application/javascript; charset=utf-8" }
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        }
       ]
     }
   ]

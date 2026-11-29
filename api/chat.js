@@ -15,6 +15,7 @@ import { prepareAccess, aiFetch } from "./_lib/access.js";
 import { identity } from "../memory-box/lib/auth.js";
 import { getSecret } from "../memory-box/lib/secrets.js";
 import { select } from "../memory-box/lib/supa.js";
+import { handleTts } from "../lib/tts.js";
 
 /**
  * 用户在「个人界面」保存的 AI 密钥 / 模型：服务端注入，密钥永不出服务器。
@@ -72,6 +73,9 @@ function reasoningEffortFor(model, fast) {
 }
 
 export default async function handler(req, res) {
+  // /api/tts 通过 vercel.json 重写到这里（Hobby 计划函数数量已满，无法单独建函数）
+  if (/[?&]tts=1(&|$)/.test(req.url || "")) return handleTts(req, res);
+
   await injectSavedKey(req);
   const access = await prepareAccess(req, res, { chat: true });
   if (!access) return;

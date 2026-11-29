@@ -180,7 +180,7 @@
       '<div id="kg-body"></div>' +
       '<form id="kg-form"><input id="kg-input" type="text" maxlength="300" placeholder="说点什么吧…" autocomplete="off">' +
       '<button id="kg-send" type="submit">发送</button></form>' +
-      '<div id="kg-foot"><label><input type="checkbox" id="kg-voice"> 朗读她的回复</label></div>';
+      '<div id="kg-foot"><label title="使用微软神经网络语音，每个角色音色略有不同"><input type="checkbox" id="kg-voice"> 语音朗读</label></div>';
 
     document.body.appendChild(btn);
     document.body.appendChild(menu);
@@ -273,6 +273,7 @@
     var current = start;
 
     function setChar(i) {
+      if (audioEl || audioUrl) stopSpeech();
       current = i;
       avatar.textContent = CHARACTERS[i].emoji;
       title.textContent = "和" + CHARACTERS[i].name + "聊聊";
@@ -288,8 +289,41 @@
       return d;
     }
 
-    function speak(text) {
-      if (!voice.checked || !("speechSynthesis" in window)) return;
+    /* ---------------- 朗读：神经网络语音（服务端中转），失败才退回浏览器发音 ---------------- */
+
+    var audioEl = null;
+    var audioUrl = "";
+
+    function stopSpeech() {
+      if (audioEl) { try { audioEl.pause(); } catch (_) {} audioEl = null; }
+      if (audioUrl) { try { URL.revokeObjectURL(audioUrl); } catch (_) {} audioUrl = ""; }
+      if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (_) {} }
+    }
+
+    /* 各角色音色微调，让她们听起来不是同一个人 */
+    var VOICE_TABLE = {
+      "仙狐小姐": { voice: "zh-CN-XiaoyiNeural", rate: "-2%", pitch: "+12%" },
+      "雫": { voice: "zh-CN-XiaoxiaoNeural", rate: "+9%", pitch: "+10%" },
+      "蕾姆": { voice: "zh-CN-XiaoxiaoNeural", rate: "-4%", pitch: "-8%" },
+      "小埋": { voice: "zh-CN-XiaoyiNeural", rate: "+12%", pitch: "+18%" },
+      "智乃": { voice: "zh-CN-XiaoyiNeural", rate: "-8%", pitch: "+16%" },
+      "HK416": { voice: "zh-CN-XiaoxiaoNeural", rate: "+4%", pitch: "-12%" },
+      "丛云": { voice: "zh-CN-XiaoxiaoNeural", rate: "+2%", pitch: "+2%" },
+      "小春": { voice: "zh-CN-XiaoyiNeural", rate: "+10%", pitch: "+14%" },
+      "舞": { voice: "zh-CN-XiaoyiNeural", rate: "-12%", pitch: "-4%" }
+    };
+
+    function voiceOf() {
+      var v = VOICE_TABLE[CHARACTERS[current].name] || {};
+      return {
+        voice: v.voice || "zh-CN-XiaoxiaoNeural",
+        rate: v.rate || "+2%",
+        pitch: v.pitch || "+6%"
+      };
+    }
+
+    function speakLocal(text) {
+      if (!("speechSynthesis" in window)) return;
       try {
         var u = new SpeechSynthesisUtterance(text);
         u.lang = "zh-CN";
@@ -297,6 +331,34 @@
         speechSynthesis.cancel();
         speechSynthesis.speak(u);
       } catch (e) { /* 忽略 */ }
+    }
+
+    function speak(text) {
+      if (!voice.checked || !text) return;
+      stopSpeech();
+
+      var v = voiceOf();
+      var init = {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token() },
+        body: JSON.stringify({ text: text, voice: v.voice, rate: v.rate, pitch: v.pitch })
+      };
+      var req = window.SiteAI ? window.SiteAI.fetch("/api/tts", init) : fetch("/api/tts", init);
+
+      req
+        .then(function (res) {
+          if (!res.ok) throw new Error("tts " + res.status);
+          return res.blob();
+        })
+        .then(function (blob) {
+          if (!blob || blob.size < 512) throw new Error("empty audio");
+          audioUrl = URL.createObjectURL(blob);
+          audioEl = new Audio(audioUrl);
+          audioEl.onended = stopSpeech;
+          var p = audioEl.play();
+          if (p && p.catch) p.catch(function () { speakLocal(text); });
+        })
+        .catch(function () { speakLocal(text); });
     }
 
     function token() { return store("mb_token") || ""; }
