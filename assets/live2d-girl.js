@@ -333,6 +333,17 @@
       } catch (e) { /* 忽略 */ }
     }
 
+    function requestTts(url, init) {
+      return (window.SiteAI ? window.SiteAI.fetch(url, init) : fetch(url, init)).then(function (res) {
+        if (!res.ok) {
+          var e = new Error("tts " + res.status);
+          e.status = res.status;
+          throw e;
+        }
+        return res.blob();
+      });
+    }
+
     function speak(text) {
       if (!voice.checked || !text) return;
       stopSpeech();
@@ -343,12 +354,12 @@
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token() },
         body: JSON.stringify({ text: text, voice: v.voice, rate: v.rate, pitch: v.pitch })
       };
-      var req = window.SiteAI ? window.SiteAI.fetch("/api/tts", init) : fetch("/api/tts", init);
 
-      req
-        .then(function (res) {
-          if (!res.ok) throw new Error("tts " + res.status);
-          return res.blob();
+      // 主路径是重写出来的 /api/tts；万一那条改写没生效（404/405），直接打真实入口
+      requestTts("/api/tts", init)
+        .catch(function (err) {
+          if (err && (err.status === 404 || err.status === 405)) return requestTts("/api/chat?tts=1", init);
+          throw err;
         })
         .then(function (blob) {
           if (!blob || blob.size < 512) throw new Error("empty audio");

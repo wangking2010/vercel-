@@ -39,7 +39,8 @@ test("未登录请求被拒，且不泄露内部细节", async () => {
 
 test("前端优先神经网络语音，接口失败才退回浏览器发音", async () => {
   const src = await read("assets/live2d-girl.js");
-  assert.match(src, /fetch\("\/api\/tts"/);
+  assert.match(src, /requestTts\("\/api\/tts", init\)/);
+  assert.match(src, /requestTts\("\/api\/chat\?tts=1", init\)/, "缺少重写失效时的直连兜底");
   assert.match(src, /function speakLocal\(text\)/, "缺少兜底发音");
   assert.match(src, /\.catch\(function \(\) \{ speakLocal\(text\); \}\)/, "接口失败必须兜底");
   assert.match(src, /speechSynthesis\.speak/);
