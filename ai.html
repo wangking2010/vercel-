@@ -769,11 +769,13 @@
   renderMessages();
   loadSession().then(function () { if (!currentThread()) newThread(); });
 
-  /* 若管理员配置了独立 Open WebUI，就整页交给它 */
-  fetch("/api/openwebui?json=1", { cache: "no-store", headers: { Accept: "application/json" } })
+  /* 独立 Open WebUI 在线时，整页交给它；休眠时留在站内页，别把人扔给一个 502 */
+  fetch("/api/wake", { cache: "no-store", headers: { Accept: "application/json" } })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (data) {
-      if (data && data.url) location.replace(data.url);
+      if (!data || !data.url) return;
+      if (data.state === "running" || data.state === "unknown") { location.replace(data.url); return; }
+      toast("Open WebUI 正在休眠，从导航的「AI 对话」进去可以叫醒它");
     })
     .catch(function () {});
 })();

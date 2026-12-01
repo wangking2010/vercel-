@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>正在唤醒 Open WebUI · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    font-family: var(--font-ui); color: var(--ink); background: var(--bg);
+  }
+  .panel {
+    width: min(520px, 100%); padding: 34px 32px 30px;
+    border-radius: var(--radius-xl); background: var(--glass-strong);
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+    backdrop-filter: blur(var(--blur)) saturate(1.7);
+  }
+  .label { font-size: 11.5px; letter-spacing: .16em; color: var(--muted); text-transform: uppercase; }
+  h1 { font-size: 23px; font-weight: 600; margin: 10px 0 14px; line-height: 1.35; }
+  p { font-size: 14.5px; line-height: 1.85; color: var(--ink-soft); }
+  .state { display: flex; align-items: center; gap: 9px; margin: 18px 0 4px; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
+  .dot.wait { animation: pulse 1.4s ease-in-out infinite; }
+  .dot.ok { background: #2f9e6b; }
+  .dot.err { background: var(--err); }
+  @keyframes pulse { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
+  .bar { height: 3px; border-radius: 999px; background: var(--line); margin: 16px 0 20px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 34%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); animation: slide 1.6s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+  a, button {
+    font: inherit; font-size: 13.5px; text-decoration: none; cursor: pointer;
+    padding: 9px 18px; border-radius: var(--radius-pill); border: 1px solid var(--line);
+    background: transparent; color: var(--ink-soft);
+  }
+  a.primary, button.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+  .note { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.8; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <p class="label">Open WebUI</p>
+  <h1 id="title">正在检查 Open WebUI 状态</h1>
+  <p id="desc">它跑在 GitHub Codespace 上，闲置会自己停机，所以进来时要先叫醒一次。</p>
+
+  <div class="state"><span class="dot wait" id="dot"></span><span id="state">连接中…</span></div>
+  <div class="bar" id="bar"><i></i></div>
+
+  <div class="row">
+    <a class="primary" id="go" href="#" style="display:none">立即进入</a>
+    <a id="retry" href="#" style="display:none">重新唤醒</a>
+    <a href="/ai">改用站内 AI</a>
+    <a href="/">回首页</a>
+  </div>
+
+  <p class="note" id="note">唤醒通常要 1～2 分钟，第一次会久一点。这个页面最多等 2 分半。</p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var title = $("#title"), desc = $("#desc"), stateEl = $("#state"), dot = $("#dot");
+  var bar = $("#bar"), go = $("#go"), retry = $("#retry"), note = $("#note");
+
+  var startedAt = Date.now();
+  var timer = null;
+  var target = "";
+  var ticking = null;
+
+  function set(state, text) {
+    stateEl.textContent = text;
+    dot.className = "dot " + (state === "running" ? "ok" : state === "error" || state === "unconfigured" ? "err" : "wait");
+  }
+
+  function stop() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    bar.style.display = "none";
+  }
+
+  function enter(url) {
+    target = url;
+    title.textContent = "已经醒了";
+    desc.textContent = "正在进入 Open WebUI，进去后用自己的账号登录。";
+    set("running", "可以进了");
+    stop();
+    go.href = url;
+    go.style.display = "";
+    var left = 3;
+    go.textContent = "立即进入（" + left + "）";
+    ticking = setInterval(function () {
+      left--;
+      go.textContent = left > 0 ? "立即进入（" + left + "）" : "立即进入";
+      if (left <= 0) { clearInterval(ticking); location.replace(url); }
+    }, 1000);
+  }
+
+  function fail(text) {
+    stop();
+    title.textContent = "没能唤醒";
+    desc.textContent = text;
+    set("error", "唤醒失败");
+    retry.style.display = "";
+    retry.href = location.pathname + "?again=" + Date.now();
+  }
+
+  function tick() {
+    if (Date.now() - startedAt > 150000) {
+      return fail("等了 2 分半还没起来。可能是码空间额度用完了，或者它自己又停了——去 github.com/codespaces 手动点一下 Start，再回来重试。");
+    }
+    fetch("/api/wake", { cache: "no-store", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data || data.state === "unconfigured") {
+          return fail("站点还没配 Open WebUI 的公开地址，先用站内 AI 页吧。");
+        }
+        if (data.state === "running") return enter(data.url);
+        if (data.state === "error") return fail(data.message || "GitHub 那边报错了。");
+        if (data.state === "unknown") {
+          // 没令牌时只能赌一把：让它自己跳，打不开再退回来
+          title.textContent = "不确定它醒着没有";
+          desc.textContent = "站点没配自动唤醒的令牌，直接试试能不能打开。";
+          set("wait", data.message || "直接试");
+          setTimeout(function () { enter(data.url); }, 1200);
+          return;
+        }
+        var secs = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+        title.textContent = "正在叫醒 Open WebUI";
+        desc.textContent = data.message || "码空间正在启动，通常 1～2 分钟。";
+        set("wait", "已等 " + secs + " 秒 · 正在启动");
+        timer = setTimeout(tick, 4000);
+      })
+      .catch(function () {
+        // 网络抖动就再试一次，不立刻判死
+        timer = setTimeout(tick, 5000);
+      });
+  }
+
+  tick();
+})();
+</script>
+</body>
+</html>

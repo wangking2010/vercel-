@@ -31,11 +31,11 @@
     },
     {
       "source": "/openwebui",
-      "destination": "/ai.html"
+      "destination": "/openwebui.html"
     },
     {
       "source": "/openwebui/",
-      "destination": "/ai.html"
+      "destination": "/openwebui.html"
     },
     {
       "source": "/ai",
