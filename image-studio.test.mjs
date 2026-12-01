@@ -144,3 +144,43 @@ test('模型名做了白名单校验，非法值不会进上游请求', async t 
   assert.equal(res.statusCode, 200);
   assert.equal(decodeURIComponent(res.headers['x-image-model']), 'flux');
 });
+
+test('上游把图放在别的 CDN 域名也能取回，内网地址仍然被拦', async t => {
+  const secrets = new Map();
+  let mode = 'cdn';
+  t.mock.method(globalThis, 'fetch', async (address, opts = {}) => {
+    const u = new URL(address);
+    const eq = k => u.searchParams.get(k)?.slice(3);
+    if (u.pathname.endsWith('/mb_sessions')) return json([{ name: 'dora', token: eq('token') }]);
+    if (u.pathname.endsWith('/mb_users')) return json([{ name: 'dora', profile: 'p', admin: true }]);
+    if (u.pathname.endsWith('/mb_secrets')) {
+      if (opts.method === 'POST') { const row = JSON.parse(opts.body); secrets.set(row.name, row); return new Response(null, { status: 204 }); }
+      if (opts.method === 'DELETE') { secrets.clear(); return new Response(null, { status: 204 }); }
+      const row = secrets.get(eq('name'));
+      return json(row ? [{ provider: row.provider, secret: row.secret, updated_at: null }] : []);
+    }
+    if (u.pathname.endsWith('/mb_prefs')) {
+      if (opts.method === 'POST') return new Response(null, { status: 204 });
+      return json([]);
+    }
+    if (u.host === 'image.test') {
+      if (u.pathname.endsWith('/models')) return json({ data: [{ id: 'img-a' }] });
+      const url = mode === 'cdn' ? 'https://cdn.relay-cdn.com/out/a.png' : 'https://127.0.0.1/a.png';
+      return json({ data: [{ url }] });
+    }
+    if (u.host === 'cdn.relay-cdn.com') return new Response(png, { status: 200, headers: { 'Content-Type': 'image/png' } });
+    assert.fail('unexpected ' + u.href);
+  });
+
+  const saved = await call('POST', token('d'), { action: 'key', key: 'sk-live', base: 'https://image.test' });
+  assert.equal(saved.statusCode, 200);
+
+  const ok = await call('POST', token('d'), { prompt: '猫' });
+  assert.equal(ok.statusCode, 200);
+  assert.ok(Buffer.from(ok.data).equals(png));
+
+  mode = 'internal';
+  const blocked = await call('POST', token('d'), { prompt: '猫' });
+  assert.equal(blocked.statusCode, 502);
+  assert.match(JSON.parse(blocked.data).error, /内网或 IP/);
+});

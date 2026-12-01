@@ -76,6 +76,42 @@ function safeModel(name) {
   return /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,119}$/.test(value) ? value : '';
 }
 
+/* 主域名：api-slb.micuapi.ai -> micuapi.ai；image.test -> image.test。
+   常见二级后缀（co.uk / com.cn 等）多取一段，避免把 co.uk 当成站点。 */
+const MULTI_SUFFIX = /^(co|com|net|org|gov|edu|ac)\.[a-z]{2}$/;
+function siteOf(host) {
+  const parts = String(host || '').toLowerCase().split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const tail = parts.slice(-2).join('.');
+  return MULTI_SUFFIX.test(tail) ? parts.slice(-3).join('.') : tail;
+}
+
+/* 明确不许访问的目标：内网、回环、单标签主机、字面 IP。 */
+const BLOCKED_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|.*\.lan|.*\.home|.*\.arpa|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,})$/i;
+
+/* ---------- 出图地址校验 ----------
+   OpenAI 兼容中转常把成品图放在自己的 CDN，域名和接口域名并不相同；
+   老版本只放行「接口域名 + AI_IMAGE_DOWNLOAD_HOSTS」，于是好端端出图却报
+   「出图地址不在站点允许的下载域名内」。现在按三层判定：
+   1) 接口域名本身、它的子域、同主域名，直接放行；
+   2) AI_IMAGE_DOWNLOAD_HOSTS 里列出的域名，直接放行；
+   3) 其余 https 公网地址也放行 —— 这段 URL 来自受信任的上游响应而非用户输入，
+      再拦一道内网/IP 就足够防打穿。真被拦时会带上真实域名，方便管理员判断。 */
+function checkDownloadUrl(raw, allowedHosts) {
+  let url;
+  try { url = new URL(String(raw)); } catch { throw problem(502, '出图服务返回的图片地址无效'); }
+  if (url.username || url.password) throw problem(502, '出图地址带有账号信息，站点拒绝下载');
+  if (url.protocol === 'http:') url.protocol = 'https:'; // 老 CDN 常给 http，能升就升
+  if (url.protocol !== 'https:') throw problem(502, `出图地址不是 https（${url.protocol}），站点拒绝下载`);
+  if (url.port && url.port !== '443') throw problem(502, `出图地址用了非标准端口 ${url.port}，站点拒绝下载`);
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  const hosts = allowedHosts || new Set();
+  const listed = hosts.has(host) || Array.from(hosts).some(h => h && (host === h || host.endsWith('.' + h)));
+  if (listed) return url.href;
+  if (BLOCKED_HOST.test(host)) throw problem(502, `出图地址指向内网或 IP（${host}），站点拒绝下载`);
+  return url.href;
+}
+
 function normalizeBase(raw, fallback) {
   try {
     const url = new URL(String(raw || fallback || DEFAULT_BASE));
@@ -111,7 +147,8 @@ async function imageConfig() {
   if (key) {
     const base = normalizeBase(baseRaw, DEFAULT_BASE);
     if (base) {
-      const downloadHosts = new Set([new URL(base).hostname,
+      const baseHost = new URL(base).hostname.toLowerCase();
+      const downloadHosts = new Set([baseHost, siteOf(baseHost),
         ...(process.env.AI_IMAGE_DOWNLOAD_HOSTS || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean)]);
       return {
         free: false, key, base,
@@ -211,13 +248,17 @@ async function generate(config, prompt, size, reference, model) {
     const image = (data.data || data.images)?.[0];
     if (image?.b64_json) return fromBase64(image.b64_json, OUT_MAX, 502);
     if (typeof image?.url === 'string') {
-      const url = new URL(image.url);
-      if (url.protocol !== 'https:' || url.username || url.password || url.port || !config.downloadHosts.has(url.hostname)) {
-        throw problem(502, '出图地址不在站点允许的下载域名内，请管理员检查配置');
+      const href = checkDownloadUrl(image.url, config.downloadHosts);
+      const download = await fetch(href, { signal, redirect: 'follow' });
+      if (download.ok) {
+        // 跳转后的最终地址也要过一遍检查，防止被 302 带去内网
+        if (download.url) checkDownloadUrl(download.url, config.downloadHosts);
+        const bytes = await readLimited(download, OUT_MAX);
+        if (!imageType(bytes)) throw problem(502, '生图服务返回的不是支持的图片');
+        return bytes;
       }
-      const download = await fetch(url, { signal, redirect: 'error' });
-      if (download.ok) return await readLimited(download, OUT_MAX);
       await download.body?.cancel().catch(() => {});
+      throw problem(502, `出图地址下载失败（HTTP ${download.status}，${new URL(href).hostname}），可换一个模型再试`);
     }
     throw problem(502, '生图服务没有返回可用图片');
   } catch (error) {
