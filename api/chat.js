@@ -26,11 +26,20 @@ async function injectSavedKey(req) {
     const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : null;
     if (!body) return;
     body.config = body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config : {};
+    // provider=github 时不能用用户存的 Gemini Key：只认 GitHub 令牌，且不改 base_url
     if (body.config.api_key) return;
+    const wantsGithub = body.config.provider === "github";
     const id = await identity(req);
     if (!id) return;
     const saved = await getSecret(id.name);
     if (!saved) return;
+    if (wantsGithub) {
+      // 没在 Vercel 配 AI_API_KEY_GITHUB 时，用个人界面里存的 PAT 顶上，省一次重新部署
+      if (/^(ghp_|github_pat_)/.test(String(saved.secret || "").trim())) {
+        body.config.api_key = String(saved.secret).trim();
+      }
+      return;
+    }
     body.config.api_key = saved.secret;
     if (!body.config.base_url && /^https?:\/\//.test(saved.provider || "")) {
       body.config.base_url = saved.provider;
@@ -54,9 +63,22 @@ const cached = {};            // base_url -> 已验证可用的模型
 const noEffort = new Set();   // 拒绝过 reasoning_effort 的模型
 
 const BAD_WORDS = /image|audio|video|embedding|tts|live|thinking|aqa|learnlm|gemma/i;
-const FALLBACKS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// GitHub Models 的模型 ID 必须带厂商前缀，裸名会直接校验失败
+const GITHUB_FALLBACKS = ["openai/gpt-4.1-mini", "openai/gpt-4o-mini", "openai/o4-mini"];
 
-function quotaMessage() {
+function fallbacksFor(provider) {
+  return provider === "github" ? GITHUB_FALLBACKS : GEMINI_FALLBACKS;
+}
+
+function defaultModelFor(provider) {
+  return provider === "github" ? "openai/gpt-4o-mini" : "gemini-flash-latest";
+}
+
+function quotaMessage(provider) {
+  if (provider === "github") {
+    return "GitHub Models 免费额度用完了（429）：大约 15 次/分钟、150 次/天，按小时和按天分别计算。\n\n① 刚发太快 → 等 1 分钟重试；② 今天的次数用尽 → 明天自动重置。想把额度留给正事，可以去 GitHub 设置里把这个 PAT 的权限收紧，或换一个账号的 PAT。";
+  }
   return "免费额度或频率到上限了（429）。① 只是刚才发太快 → 等 1 分钟再试；② 今天这个模型的次数用完了 → 明天自动重置，不用付费。可在 ⚙ 设置里换一个模型名（每个模型额度独立计算）。";
 }
 
@@ -79,10 +101,10 @@ export default async function handler(req, res) {
   await injectSavedKey(req);
   const access = await prepareAccess(req, res, { chat: true });
   if (!access) return;
-  const { apiKey: API_KEY, baseURL: BASE_URL, requested, fast, messages } = access;
+  const { apiKey: API_KEY, baseURL: BASE_URL, requested, fast, messages, provider } = access;
 
-  // 主模型：用户明确指定 > 上次验证可用 > 官方最新别名
-  const primary = requested || cached[BASE_URL] || "gemini-flash-latest";
+  // 主模型：用户明确指定 > 上次验证可用 > 该来源的默认模型
+  const primary = requested || cached[BASE_URL] || defaultModelFor(provider);
   const deadline = Date.now() + TOTAL_MAX;   // 所有尝试共享这 55 秒预算
   let attempts = 0;
   let lastErr = "";
@@ -92,12 +114,12 @@ export default async function handler(req, res) {
   let r = await tryStream(primary, API_KEY, BASE_URL, messages, res, fast, deadline);
   if (r.ok) { cached[BASE_URL] = primary; return; }
   if (r.fatal) { res.status(r.status).json({ error: r.err, attempts }); return; }
-  if (r.status === 429) { res.status(429).json({ error: quotaMessage(), attempts }); return; } // 不烧别的模型额度
+  if (r.status === 429) { res.status(429).json({ error: quotaMessage(provider), attempts }); return; } // 不烧别的模型额度
   lastErr = r.err;
 
   // 兜底：主模型不存在/不可用时才换，最多 3 个
   const queue = [];
-  for (const m of [cached[BASE_URL], ...FALLBACKS]) {
+  for (const m of [cached[BASE_URL], ...fallbacksFor(provider)]) {
     const id = (m || "").replace(/^models\//, "");
     if (id && id !== primary && !queue.includes(id)) queue.push(id);
   }
@@ -109,12 +131,12 @@ export default async function handler(req, res) {
     r = await tryStream(model, API_KEY, BASE_URL, messages, res, fast, deadline);
     if (r.ok) { cached[BASE_URL] = model; return; }
     if (r.fatal) { res.status(r.status).json({ error: r.err, attempts }); return; }
-    if (r.status === 429) { res.status(429).json({ error: quotaMessage(), attempts }); return; }
+    if (r.status === 429) { res.status(429).json({ error: quotaMessage(provider), attempts }); return; }
     lastErr = r.err;
   }
 
   // 最后：查一次模型列表，挑稳定版 Flash，再试一次（时间不够就跳过）
-  if (Date.now() < deadline - 12000) {
+  if (provider !== "github" && Date.now() < deadline - 12000) {
     const discovered = await discoverFlashModel(API_KEY, BASE_URL);
     if (discovered && discovered !== primary && !queue.includes(discovered)) {
       attempts++;

@@ -145,7 +145,9 @@
   #send.stop { background: var(--err); color: #fff; }
   .composer-foot { max-width: 780px; margin: 7px auto 0; display: flex; gap: 10px; align-items: center; font-size: 11.5px; color: var(--muted); }
   .composer-foot .spacer { flex: 1; }
-  #model { width: 168px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--glass); font-size: 12px; color: var(--ink-soft); }
+  #provider, #model { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--glass); font-size: 12px; color: var(--ink-soft); }
+  #model { width: 168px; }
+  #provider { width: 108px; cursor: pointer; }
 
   /* ---------- 登录 ---------- */
   .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(10, 14, 24, .45); backdrop-filter: blur(8px); z-index: 30; }
@@ -176,7 +178,8 @@
     body.side-open #side { display: flex; position: fixed; inset: 56px 0 0; z-index: 15; }
     #chat-scroll { padding: 16px 12px 6px; }
     #composer { padding: 10px 12px 14px; }
-    #model { width: 120px; }
+    #model { width: 116px; }
+    #provider { width: 92px; }
   }
 </style>
 </head>
@@ -224,6 +227,10 @@
       <div class="composer-foot">
         <span id="hint">未登录时不会发送</span>
         <span class="spacer"></span>
+        <select id="provider" title="模型来源：默认走小站配置的接口，GitHub 走免费模型">
+          <option value="">默认</option>
+          <option value="github">GitHub 免费</option>
+        </select>
         <input id="model" placeholder="模型（留空自动）" autocomplete="off">
       </div>
     </form>
@@ -258,6 +265,7 @@
   var scroll = $("#chat-scroll");
   var threadsEl = $("#threads");
   var modelEl = $("#model");
+  var providerEl = $("#provider");
 
   var STORE_THREADS = "ai_threads_v1";
   var STORE_THEME = "ui_prefs_v1";
@@ -529,6 +537,7 @@
     var answer = "";
     ctrl = new AbortController();
     var config = { fast: true };
+    if (providerEl.value) config.provider = providerEl.value;
     var model = modelEl.value.trim();
     if (model) config.model = model;
 
@@ -734,11 +743,24 @@
   }
 
   /* ---------- 启动 ---------- */
-  try {
-    modelEl.value = localStorage.getItem("ai_model_pref") || "";
-  } catch (e) {}
+  function modelKey() { return "ai_model_pref:" + (providerEl.value || "default"); }
+  function loadModelPref() {
+    var saved = null, legacy = "";
+    try { saved = localStorage.getItem(modelKey()); legacy = localStorage.getItem("ai_model_pref") || ""; } catch (e) {}
+    if (saved !== null) modelEl.value = saved;
+    else modelEl.value = providerEl.value ? "" : legacy;
+    modelEl.placeholder = providerEl.value === "github"
+      ? "openai/gpt-4o-mini（留空即默认）"
+      : "模型（留空自动）";
+  }
+  try { providerEl.value = localStorage.getItem("ai_provider_pref") || ""; } catch (e) {}
+  loadModelPref();
+  providerEl.addEventListener("change", function () {
+    try { localStorage.setItem("ai_provider_pref", providerEl.value); } catch (e) {}
+    loadModelPref();
+  });
   modelEl.addEventListener("change", function () {
-    try { localStorage.setItem("ai_model_pref", modelEl.value.trim()); } catch (e) {}
+    try { localStorage.setItem(modelKey(), modelEl.value.trim()); } catch (e) {}
   });
 
   loadThreads();

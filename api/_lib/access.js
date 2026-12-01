@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 import { identity } from "../../memory-box/lib/auth.js";
 
 const DEFAULT_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
+// GitHub Models：免费额度（约 15 次/分、150 次/天），OpenAI 协议，Key 用带 models:read 的 PAT
+const GITHUB_BASE = "https://models.github.ai/inference";
 const MAX_BODY = 4 * 1024 * 1024;
 const MAX_TEXT = 128 * 1024;
 const MAX_IMAGES = 3 * 1024 * 1024;
@@ -124,18 +126,24 @@ export async function prepareAccess(req, res, { chat = false } = {}) {
     const body = readBody(req);
     const cfg = body.config === undefined ? {} : body.config;
     if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) fail(400, "config 必须是对象。");
-    for (const [field, max] of [["api_key", 4096], ["base_url", 2048], ["model", 200]]) {
+    for (const [field, max] of [["api_key", 4096], ["base_url", 2048], ["model", 200], ["provider", 32]]) {
       if (cfg[field] !== undefined && (typeof cfg[field] !== "string" || cfg[field].length > max)) fail(400, `config.${field} 格式或长度不合法。`);
     }
     const ownKey = (cfg.api_key || "").trim();
-    const trusted = parseURL(process.env.AI_BASE_URL || DEFAULT_BASE, 503).href.replace(/\/+$/, "");
+    // 只认白名单里的 provider，其余一律回落到默认接口，防止前端随手写个名字就换掉上游。
+    const provider = (cfg.provider || "").trim().toLowerCase() === "github" ? "github" : "";
+    const trusted = parseURL(provider === "github"
+      ? (process.env.AI_BASE_URL_GITHUB || GITHUB_BASE)
+      : (process.env.AI_BASE_URL || DEFAULT_BASE), 503).href.replace(/\/+$/, "");
     const base = cfg.base_url ? parseURL(cfg.base_url).href.replace(/\/+$/, "") : trusted;
     if (!ownKey && base !== trusted) fail(403, "自定义 base_url 必须提供自己的 API Key；服务器 Key 仅允许用于服务器配置的可信接口。");
-    const apiKey = ownKey || process.env.AI_API_KEY;
-    if (!apiKey) fail(503, "未配置可用 API Key：请填写自己的 Key，或由管理员配置 AI_API_KEY 后重新部署。");
+    const apiKey = ownKey || (provider === "github" ? process.env.AI_API_KEY_GITHUB : process.env.AI_API_KEY);
+    if (!apiKey) fail(503, provider === "github"
+      ? "GitHub Models 还没有 Key：① 在 Vercel 环境变量里加 AI_API_KEY_GITHUB（GitHub PAT，勾 models:read）后重新部署；② 或直接把这个 PAT 存到「个人界面」的 AI 密钥里，不用重新部署。"
+      : "未配置可用 API Key：请填写自己的 Key，或由管理员配置 AI_API_KEY 后重新部署。");
     const messages = chat ? validateMessages(body.messages) : undefined;
     await validateDestination(parseURL(base));
-    return { apiKey, baseURL: base, requested: (cfg.model || process.env.AI_MODEL || "").replace(/^models\//, ""), fast: cfg.fast !== false, messages };
+    return { apiKey, baseURL: base, provider, requested: (cfg.model || (provider === "github" ? "" : process.env.AI_MODEL) || "").replace(/^models\//, ""), fast: cfg.fast !== false, messages };
   } catch (error) {
     res.status(error.status || 500).json({ ok: false, error: error.status ? error.message : "AI 安全配置检查失败。" });
     return null;
