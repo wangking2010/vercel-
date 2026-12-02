@@ -189,44 +189,6 @@
     if (document.hidden) stop(); else start();
   });
 
-  /* ---------- 自定义光标：环追点，迟滞感 ---------- */
-  var dot = null, ring = null;
-  if (matchMedia("(pointer:fine)").matches && !reduce) {
-    dot = document.createElement("div");
-    ring = document.createElement("div");
-    dot.id = "fx-cursor-dot"; ring.id = "fx-cursor-ring";
-    dot.style.cssText = "position:fixed;z-index:999;width:6px;height:6px;border-radius:50%;" +
-      "background:var(--accent);pointer-events:none;transform:translate(-50%,-50%);" +
-      "transition:width .15s,height .15s,opacity .2s";
-    ring.style.cssText = "position:fixed;z-index:999;width:26px;height:26px;border-radius:50%;" +
-      "border:1.4px solid var(--accent);opacity:.75;pointer-events:none;" +
-      "transform:translate(-50%,-50%);box-shadow:inset 0 0 6px rgba(255,255,255,.25);" +
-      "transition:width .18s,height .18s,border-color .18s,opacity .2s";
-    if (on) { document.body.appendChild(dot); document.body.appendChild(ring); }
-
-    var rx = innerWidth / 2, ry = innerHeight / 2;
-    (function loop() {
-      rx += (mouse.x - rx) * .14; ry += (mouse.y - ry) * .14;
-      if (dot && dot.parentNode) {
-        dot.style.left = mouse.x + "px"; dot.style.top = mouse.y + "px";
-        ring.style.left = rx + "px"; ring.style.top = ry + "px";
-      }
-      requestAnimationFrame(loop);
-    })();
-
-    document.addEventListener("pointerover", function (e) {
-      if (!dot || !dot.parentNode) return;
-      var hit = e.target.closest && e.target.closest("a,button,[role=button]");
-      var typing = e.target.closest && e.target.closest("input,textarea,select");
-      ring.style.width = hit ? "42px" : "26px";
-      ring.style.height = hit ? "42px" : "26px";
-      dot.style.width = hit ? "3px" : "6px";
-      dot.style.height = hit ? "3px" : "6px";
-      dot.style.opacity = typing ? "0" : "1";
-      ring.style.opacity = typing ? "0" : ".75";
-    });
-  }
-
   /* ---------- 对外：供外观面板读取 / 切换 ---------- */
   window.FX = {
     get: function () { return on; },
@@ -234,10 +196,8 @@
       on = !!v && !reduce; prefs.fx = on; save();
       if (on) {
         start();
-        if (dot && !dot.parentNode) { document.body.appendChild(dot); document.body.appendChild(ring); }
       } else {
         stop();
-        if (dot && dot.parentNode) { dot.remove(); ring.remove(); }
       }
       // 外观面板里的开关状态同步
       document.querySelectorAll("[data-fx-pick]").forEach(function (b) {
