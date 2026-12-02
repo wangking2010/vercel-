@@ -205,10 +205,38 @@ function applyState(state) {
     $('#ending-title').textContent = state.status === 'won' ? '这一页，写到了你想去的地方。' : '故事在这里，暂时合上。';
     $('#ending-copy').textContent = state.status === 'won' ? '目标已经达成。留一份存档，记住你走过的路。' : '这次旅程已经结束。你仍然可以保存这段故事，再从一个新的念头开始。';
     renderHistory();
+    renderLedger(state);
   }
   renderWorld();
   syncViews();
   updateControls();
+  if (state) maybePrologue();
+}
+
+function renderLedger(state) {
+  const box = $('#ledger-box');
+  if (!box) return;
+  box.replaceChildren();
+  const rows = (state.ledger || []).slice(-8).reverse();
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'ledger-empty';
+    empty.textContent = '还没有点数流水。';
+    box.append(empty);
+    return;
+  }
+  const names = { daily: '每日恢复', rewrite: '改写现实', legacy: '前任遗赠' };
+  rows.forEach(row => {
+    const line = document.createElement('div');
+    line.className = 'ledger-row';
+    const left = document.createElement('span');
+    left.textContent = `第${row.day}天 · ${names[row.kind] || '结算'}`;
+    const right = document.createElement('span');
+    right.className = Number(row.delta) < 0 ? 'cost' : 'gain';
+    right.textContent = `${Number(row.delta) > 0 ? '+' : ''}${row.delta}% → ${row.balance}%`;
+    line.append(left, right);
+    box.append(line);
+  });
 }
 
 async function restoreState() {
@@ -381,12 +409,37 @@ async function runAction(url, payload, clearDraft = false) {
 
 function renderMode() {
   const label = $('#mode-label');
-  label.textContent = configured === null ? '模式暂未读取' : configured ? 'AI 模式' : '内置剧情模式';
+  label.textContent = configured === null ? '模式暂未读取' : configured ? 'AI 叙事模式' : '未连接 AI（请登录）';
   label.dataset.configured = String(configured);
 }
 
+/* ---------- 世界观展开偏好 ---------- */
+const PROLOGUE_KEY = 'creator_prologue_pref_v1';
+let prologueShown = false;
+let prologueTimer = null;
+
+function prologuePrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROLOGUE_KEY)) || {};
+    return {
+      mode: p.mode === 'manual' ? 'manual' : 'auto',
+      speed: [1, 2, 3].includes(Number(p.speed)) ? Number(p.speed) : 1
+    };
+  } catch (_) { return { mode: 'auto', speed: 1 }; }
+}
+function saveProloguePrefs(mode, speed) {
+  try { localStorage.setItem(PROLOGUE_KEY, JSON.stringify({ mode, speed })); } catch (_) {}
+}
+function loadProloguePrefs() {
+  const p = prologuePrefs();
+  const radio = $(`input[name="prologue-mode"][value="${p.mode}"]`);
+  if (radio) radio.checked = true;
+  $('#prologue-speed').value = String(p.speed);
+  $('.prologue-field').dataset.mode = p.mode;
+}
+
 function updateConfigControls() {
-  $$('#config-form input, #config-form button').forEach(el => { el.disabled = configBusy || !configLoaded; });
+  $$('#config-form input, #config-form select, #config-form button').forEach(el => { el.disabled = configBusy || !configLoaded; });
   $('#reload-config').disabled = configBusy;
   $('#save-config').textContent = configBusy ? '请稍候……' : '保存设置';
 }
@@ -401,10 +454,12 @@ async function loadConfig() {
       if (!config || typeof config.configured !== 'boolean') throw new Error('AI 配置格式不正确。');
       configured = config.configured;
       configLoaded = true;
-      $('#base-url').value = typeof config.baseUrl === 'string' ? config.baseUrl : '';
+      $('#provider').value = typeof config.provider === 'string' ? config.provider : '';
       $('#model').value = typeof config.model === 'string' ? config.model : '';
-      $('#api-key').value = '';
-      $('#config-status').textContent = configured ? '当前使用 AI 模式。新设置将用于后续请求。' : '当前使用内置剧情模式。填写接口与模型可配置 AI。';
+      loadProloguePrefs();
+      $('#config-status').textContent = configured
+        ? `AI 已连接（${config.model || '默认模型'}）。配置与 AI 对话页共用，故事正文由 AI 生成。`
+        : '尚未登录记忆宝账号。登录后即可用 AI 生成故事；设置与 AI 对话页共用。';
       renderMode();
     } catch (error) {
       $('#config-status').textContent = `配置读取失败：${error.message || '网络连接不可用'}`;
@@ -418,6 +473,65 @@ async function loadConfig() {
     }
   })();
   return configRequest;
+}
+
+/* ---------- 世界观展开：打字机效果 ---------- */
+function formatPrologue(text) {
+  const box = document.createElement('div');
+  box.textContent = String(text || '');
+  return box.innerHTML.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+}
+
+async function openPrologue(force = false) {
+  if (!currentState || (prologueShown && !force)) return;
+  prologueShown = true;
+  const overlay = $('#prologue-overlay');
+  const target = $('#prologue-text');
+  $('#prologue-title').textContent = `《${currentState.world?.name || '未命名的世界'}》`;
+  overlay.hidden = false;
+  const speed = prologuePrefs().speed;
+  let buffer = '', shown = '', full = '';
+  clearInterval(prologueTimer);
+  prologueTimer = setInterval(() => {
+    if (!buffer.length) return;
+    shown += buffer.slice(0, Math.max(1, speed * 2));
+    buffer = buffer.slice(Math.max(1, speed * 2));
+    target.innerHTML = formatPrologue(shown);
+  }, 24);
+  try {
+    const response = await fetch('/api/prologue', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+    });
+    if (!response.ok || !response.body) throw new Error('接口没有返回内容');
+    const parser = createSSEParser(ev => {
+      if (ev && ev.type === 'text' && typeof ev.text === 'string') {
+        full += ev.text; buffer += ev.text;
+      }
+    });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let tail = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) { parser.push(decoder.decode(), true); break; }
+      parser.push(decoder.decode(value, { stream: true }));
+      tail = '';
+    }
+    if (!full.trim()) throw new Error('AI 没有返回导读');
+  } catch (error) {
+    full = '世界观展开失败：' + (error.message || '请稍后再试');
+    buffer += full;
+  } finally {
+    clearInterval(prologueTimer);
+    target.innerHTML = formatPrologue(full || shown);
+  }
+}
+
+function maybePrologue() {
+  if (!currentState) return;
+  $('#open-prologue').hidden = false;
+  if (prologueShown) return;
+  if (prologuePrefs().mode === 'auto') void openPrologue(true);
 }
 
 function openDialog(id) {
@@ -494,7 +608,14 @@ async function exportFile(url, fallback) {
 
 $$('[data-open]').forEach(button => button.addEventListener('click', () => openDialog(button.dataset.open)));
 $$('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
-$('#config-dialog').addEventListener('close', () => { $('#api-key').value = ''; });
+$$('input[name="prologue-mode"]').forEach(input => input.addEventListener('change', () => {
+  $('.prologue-field').dataset.mode = input.value;
+}));
+$('#prologue-skip').addEventListener('click', () => {
+  clearInterval(prologueTimer);
+  $('#prologue-overlay').hidden = true;
+});
+$('#open-prologue').addEventListener('click', () => { void openPrologue(true); });
 $('#retry-connect').addEventListener('click', async () => {
   if (busy) return;
   setBusy(true);
@@ -521,6 +642,27 @@ $('#fill-example').addEventListener('click', async () => {
   form.elements.namedItem('difficulty').value = 'medium';
   showToast('示例已填入。可以自由修改，再手动开始。');
 });
+$('#ai-optimize').addEventListener('click', async () => {
+  if (busy) return;
+  const form = $('#setup-form');
+  const keys = ['name', 'world', 'power', 'character', 'goal', 'boundaries'];
+  const body = Object.fromEntries(keys.map(k => [k, form.elements.namedItem(k).value.trim()]));
+  setBusy(true);
+  try {
+    const data = await requestJSON('/api/optimize', jsonOptions(body));
+    const fields = data.fields || {};
+    let filled = 0;
+    keys.forEach(k => {
+      if (!body[k] && typeof fields[k] === 'string' && fields[k].trim()) {
+        form.elements.namedItem(k).value = fields[k].trim();
+        filled++;
+      }
+    });
+    showToast(filled ? `AI 已补全 ${filled} 项。已填内容保留，检查后即可开始。` : 'AI 没有给出可补全的内容，请再多写一点。', !filled);
+  } catch (error) {
+    showToast('AI 自动优化失败：' + (error.message || '请稍后重试'), true);
+  } finally { setBusy(false); }
+});
 $('#setup-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !connected) return;
@@ -535,6 +677,7 @@ $('#setup-form').addEventListener('submit', async event => {
     const state = extractState(result);
     if (!state) throw new Error('开局后未收到存档状态。');
     applyState(state);
+    void openPrologue(true);
     if (!state.history.length && typeof result.text === 'string' && result.text) {
       $('.empty-story')?.remove();
       appendEntry('assistant', result.text);
@@ -615,24 +758,25 @@ $('#import-file').addEventListener('change', async event => {
 $('#reload-config').addEventListener('click', () => { if (!configBusy) void loadConfig(); });
 $('#config-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (configBusy || !configLoaded || !event.currentTarget.reportValidity()) return;
-  const baseUrl = $('#base-url').value.trim();
+  if (configBusy || !configLoaded) return;
+  const provider = $('#provider').value;
   const model = $('#model').value.trim();
-  // 模型名留空 = 关闭 AI 叙事，回到内置剧情模式（本站改动）
-  let parsedURL;
-  try { parsedURL = new URL(baseUrl); } catch { showToast('请填写有效的 API 基础地址。', true); return; }
-  if (!['http:', 'https:'].includes(parsedURL.protocol) || parsedURL.username || parsedURL.password) { showToast('API 地址须使用 HTTP 或 HTTPS，且不能包含账户或密码。', true); return; }
-  const body = { baseUrl, model, apiKey: $('#api-key').value.trim() };
-  $('#api-key').value = '';
+  const mode = $('input[name="prologue-mode"]:checked').value;
+  const speed = Number($('#prologue-speed').value);
   configBusy = true;
   updateConfigControls();
-  let saved = false;
   try {
-    await requestJSON('/api/config', jsonOptions(body));
-    saved = true;
-  } catch { showToast('保存 AI 配置失败。请检查连接后重试；密钥输入已清空。', true); }
-  finally { body.apiKey = ''; configBusy = false; updateConfigControls(); }
-  if (saved) { await loadConfig(); showToast(configured ? 'AI 叙事已开启。' : '已切回内置剧情模式。'); }
+    await requestJSON('/api/config', jsonOptions({ provider, model }));
+    saveProloguePrefs(mode, speed);
+    configLoaded = false;
+    await loadConfig();
+    showToast(configured ? '设置已保存，AI 叙事连接成功。' : '设置已保存，但尚未登录记忆宝账号，AI 叙事暂不可用。', !configured);
+  } catch (error) {
+    showToast('保存失败：' + (error.message || '请稍后重试'), true);
+  } finally {
+    configBusy = false;
+    updateConfigControls();
+  }
 });
 window.addEventListener('pagehide', () => { activeRequestController?.abort(); });
 

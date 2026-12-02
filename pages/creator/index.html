@@ -45,7 +45,7 @@
         <button type="button" class="text-button arrow-link" data-open="rules-dialog">在落笔之前，读一读规则 <span aria-hidden="true">↗</span></button>
       </div>
       <div class="setup-form-wrap">
-        <div class="section-heading"><div><p class="eyebrow">序章 / 世界草案</p><h2>从一个念头开始</h2></div><button type="button" id="fill-example" class="text-button">填入示例</button></div>
+        <div class="section-heading"><div><p class="eyebrow">序章 / 世界草案</p><h2>从一个念头开始</h2></div><div class="heading-actions"><button type="button" id="ai-optimize" class="text-button">✦ AI 自动优化</button><button type="button" id="fill-example" class="text-button">填入示例</button></div></div>
         <p class="section-description">写下你想进入的故事。不必完美，世界会从这里生长。</p>
         <form id="setup-form">
           <div class="field"><label for="world-name">世界名称 <span class="optional">选填</span></label><input id="world-name" name="name" maxlength="120" placeholder="给这个世界起个名字"></div>
@@ -85,6 +85,7 @@
           <button type="button" class="import-trigger">导入存档 <span aria-hidden="true">↑</span></button>
           <div class="sidebar-divider"></div>
           <button type="button" id="restart-button">重新开局 <span aria-hidden="true">↺</span></button>
+          <div class="ledger-box" id="ledger-box" aria-label="点数流水"></div>
           <p class="sidebar-note">每一天，积攒一点可能。<br>每一步，留下你的选择。</p>
           <p id="turn-label" class="turn-label">回合 —</p>
         </aside>
@@ -115,6 +116,17 @@
       </div>
     </section>
   </main>
+
+  <section id="prologue-overlay" class="prologue-overlay" hidden aria-label="世界观展开">
+    <div class="prologue-sheet">
+      <p class="eyebrow">序章 / 世界观展开</p>
+      <h2 id="prologue-title">这个世界，从何而来</h2>
+      <div id="prologue-text" class="prologue-text" aria-live="polite"></div>
+      <button type="button" id="prologue-skip" class="prologue-skip">跳过引导 →</button>
+    </div>
+  </section>
+  <button type="button" id="open-prologue" class="prologue-float" hidden>展开世界观 ↗</button>
+
   <footer class="site-footer"><span>1% 造物主</span><span>世界的下一行，由你书写。</span><button type="button" class="text-button import-trigger">导入已有存档</button></footer>
   <input id="import-file" class="sr-only" type="file" accept=".json,application/json" tabindex="-1" aria-label="选择 JSON 存档">
 
@@ -122,10 +134,16 @@
     <div class="dialog-heading"><div><p class="eyebrow">创作工具</p><h2 id="config-title">AI 设置</h2></div><button class="icon-button" type="button" data-close aria-label="关闭 AI 设置">×</button></div>
     <p id="config-status" class="dialog-description" role="status">正在读取配置……</p>
     <form id="config-form">
-      <div class="field"><label for="base-url">API Base URL</label><input id="base-url" name="baseUrl" type="url" placeholder="本站已内置中转，保持默认即可" required autocomplete="url"></div>
-      <div class="field"><label for="model">模型名称</label><input id="model" name="model" placeholder="如 gemini-2.5-flash-lite；留空 = 内置剧情模式" maxlength="200" autocomplete="off"></div>
-      <div class="field"><label for="api-key">API Key</label><input id="api-key" name="apiKey" type="password" placeholder="留空使用本站已配置的密钥" autocomplete="new-password" aria-describedby="key-note"></div>
-      <p id="key-note" class="privacy-note">填了模型名＝开启 AI 叙事补充（每次行动多消耗 1 次模型额度）；留空保存＝关闭，回到内置剧情。密钥与设置仅保存在本机浏览器，不在界面回显。</p>
+      <div class="field"><label for="provider">模型来源（与 AI 对话页共用）</label>
+        <select id="provider" name="provider"><option value="">默认（小站配置）</option><option value="github">GitHub 免费</option></select>
+      </div>
+      <div class="field"><label for="model">模型名称</label><input id="model" name="model" placeholder="留空使用默认模型" maxlength="200" autocomplete="off"></div>
+      <fieldset class="field prologue-field"><legend>世界观展开</legend>
+        <label class="radio-line"><input type="radio" name="prologue-mode" value="auto" checked> 每次加载世界自动展开</label>
+        <label class="radio-line"><input type="radio" name="prologue-mode" value="manual"> 手动点击展开</label>
+        <label class="speed-line" for="prologue-speed">打字速度 <select id="prologue-speed"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+      </fieldset>
+      <p id="key-note" class="privacy-note">故事正文全部由 AI 生成，内置剧情只负责结算点数与天数。需先登录记忆宝账号；设置与 AI 对话页完全共用，密钥由服务端保管，不在浏览器回显。</p>
       <div class="button-row"><button id="save-config" type="submit" class="primary">保存设置</button><button id="reload-config" type="button" class="secondary">重新读取</button></div>
     </form>
   </dialog>

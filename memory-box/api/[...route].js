@@ -14,7 +14,7 @@ import * as chat from "../lib/chat.js";
 import sbsession from "../lib/sbsession.js";
 import * as logs from "../lib/logs.js";
 import * as secrets from "../lib/secrets.js";
-import { SECTIONS as SITE_SECTIONS, CHANGELOG as SITE_CHANGELOG } from "../content/site.js";
+import { SECTIONS as SITE_SECTIONS, CHANGELOG as SITE_CHANGELOG, LINKS as SITE_LINKS } from "../content/site.js";
 import { issueUpload, uploadTicket, completeUpload } from "../lib/uploads.mjs";
 import { b2Config } from "../lib/b2.mjs";
 
@@ -76,6 +76,34 @@ async function sitePayload() {
   const extra = Array.isArray(stored.changelog) ? stored.changelog : [];
   const changelog = [...SITE_CHANGELOG, ...extra].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   return { sections, changelog, updatedAt: stored.updatedAt || "" };
+}
+
+/* ---------------- 友情链接（全局共享：用户可加不可删，管理员可改） ---------------- */
+
+function cleanLink(raw) {
+  let url = clipText(raw?.url, 400);
+  if (!/^https?:\/\//i.test(url)) return null;
+  try { new URL(url); } catch { return null; }
+  return {
+    name: clipText(raw?.name, 40) || new URL(url).hostname,
+    url,
+    desc: clipText(raw?.desc, 120),
+    by: clipText(raw?.by, 24)
+  };
+}
+
+async function linksPayload() {
+  const stored = await meta("links", null);
+  const links = Array.isArray(stored) && stored.length ? stored : SITE_LINKS;
+  return { links, updatedAt: (await meta("linksUpdatedAt", "")) || "" };
+}
+
+async function saveLinks(list, actor) {
+  const links = list.slice(0, 200).map(cleanLink).filter(Boolean);
+  await setMeta("links", links);
+  await setMeta("linksUpdatedAt", new Date().toISOString());
+  await logs.log("links-edit", actor);
+  return links;
 }
 
 async function flags() {
@@ -497,6 +525,9 @@ async function handleGet(req, res, url, route) {
   // 引导页文案：公开可读（未登录访客也要能看到）
   if (route === "/api/site") return json(res, await sitePayload());
 
+  // 友情链接：公开可读
+  if (route === "/api/links") return json(res, await linksPayload());
+
   if (route === "/api/session") {
     return json(res, {
       user: id ? id.name : "",
@@ -518,10 +549,32 @@ async function handleGet(req, res, url, route) {
 
   if (route === "/api/usage/me") {
     if (!id) return fail(res, 401, "请先登录");
-    // 统计失败时返回降级结果，而不是 500 —— 否则前端整块「已用空间」会显示报错。
+    // 只查一次 mb_files，避免三次串行数据库查询把页面卡在「正在读取…」。
+    // 查询超过 8 秒直接降级返回，保证前端一定能结束 loading。
+    const degraded = () => json(res, {
+      user: { used: 0, quota: USER_QUOTA },
+      shared: { used: 0, quota: SHARED_QUOTA },
+      groups: [],
+      degraded: true
+    });
     try {
-      const [mine, shared] = await Promise.all([treeUsed(`/users/${id.name}`), treeUsed("/shared")]);
-      const { groups } = await files.usage();
+      const rows = await Promise.race([
+        select("mb_files", "select=path,size&is_dir=eq.false&limit=10000"),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("usage query timeout")), 8000))
+      ]);
+      let mine = 0, shared = 0;
+      const groupMap = new Map();
+      for (const row of rows || []) {
+        const bytes = Number(row.size || 0);
+        const path = String(row.path || "");
+        if (path === `/users/${id.name}` || path.startsWith(`/users/${id.name}/`)) mine += bytes;
+        if (path === "/shared" || path.startsWith("/shared/")) shared += bytes;
+        const parts = path.split("/").filter(Boolean);
+        const key = "/" + (parts[0] || "");
+        groupMap.set(key, (groupMap.get(key) || 0) + bytes);
+      }
+      const groups = [...groupMap.entries()].sort((a, b) => b[1] - a[1])
+        .map(([path, bytes]) => ({ path, bytes }));
       return json(res, {
         user: { used: mine, quota: USER_QUOTA },
         shared: { used: shared, quota: SHARED_QUOTA },
@@ -529,13 +582,19 @@ async function handleGet(req, res, url, route) {
       });
     } catch (error) {
       console.error("usage/me failed", error);
-      return json(res, {
-        user: { used: 0, quota: USER_QUOTA },
-        shared: { used: 0, quota: SHARED_QUOTA },
-        groups: [],
-        degraded: true
-      });
+      return degraded();
     }
+  }
+
+  // 头像：公开可读，供个人主页、聊天室、用户列表共用
+  if (route === "/api/avatars") {
+    const rows = await select("mb_prefs", "k=eq.avatar&select=name,v");
+    const avatars = {};
+    for (const row of rows || []) {
+      const value = typeof row.v?.url === "string" ? row.v.url.trim().slice(0, 400) : "";
+      if (value) avatars[row.name] = value;
+    }
+    return json(res, { avatars });
   }
 
   if (route === "/api/prefs") {
@@ -694,6 +753,36 @@ async function handlePost(req, res, url, route) {
     extra.push(entry);
     await setMeta("site", { ...stored, changelog: extra, updatedAt: new Date().toISOString() });
     return json(res, await sitePayload());
+  }
+
+  /* 友情链接：登录用户可添加（不能减少）；管理员可修改/删除 */
+  if (route === "/api/links") {
+    if (!id) return fail(res, 401, "请先登录再添加友情链接");
+    const { links } = await linksPayload();
+    const action = text(input, "action") || "add";
+
+    if (action === "add") {
+      const link = cleanLink({ ...input, by: id.name });
+      if (!link) return fail(res, 400, "链接地址不合法，请填完整的 http(s) 网址");
+      if (links.some(l => l.url === link.url)) return fail(res, 409, "这个链接已经在列表里了");
+      if (links.length >= 200) return fail(res, 400, "友情链接已满，请联系管理员");
+      return json(res, { links: await saveLinks([...links, link], id.name) });
+    }
+
+    if (action === "edit" && id.admin) {
+      const i = num(input, "index");
+      if (!Number.isInteger(i) || i < 0 || i >= links.length) return fail(res, 400, "链接序号不正确");
+      const link = cleanLink({ ...links[i], ...input, by: links[i].by });
+      if (!link) return fail(res, 400, "链接地址不合法");
+      const next = [...links]; next[i] = link;
+      return json(res, { links: await saveLinks(next, id.name) });
+    }
+    if (action === "remove" && id.admin) {
+      const i = num(input, "index");
+      if (!Number.isInteger(i) || i < 0 || i >= links.length) return fail(res, 400, "链接序号不正确");
+      return json(res, { links: await saveLinks(links.filter((_, n) => n !== i), id.name) });
+    }
+    return fail(res, 403, "只有管理员可以修改友情链接");
   }
 
   if (route === "/api/register") {

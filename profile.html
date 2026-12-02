@@ -89,14 +89,18 @@
   <div class="sec-head"><span class="num">STORAGE</span><h2>空间占用</h2><span class="rule"></span></div>
   <section class="panel" id="usage-panel">正在读取…</section>
 
-  <div class="sec-head"><span class="num">BIO</span><h2>我的签名</h2><span class="rule"></span></div>
+  <div class="sec-head"><span class="num">BIO</span><h2>我的签名与头像</h2><span class="rule"></span></div>
   <section class="panel">
+    <div class="field">
+      <label>聊天头像（图片网址，或 1–2 个 emoji / 文字；留空恢复首字母）</label>
+      <input id="avatar-input" maxlength="400" placeholder="https://… 或 🐱">
+    </div>
     <div class="field">
       <label>签名（显示在用户列表，最长 200 字）</label>
       <textarea id="bio-input" maxlength="200" placeholder="写点什么介绍自己…"></textarea>
     </div>
     <div class="row-btns">
-      <button class="btn-primary" id="bio-save">保存签名</button>
+      <button class="btn-primary" id="profile-save">保存资料</button>
     </div>
     <div class="feedback" id="bio-feedback"></div>
   </section>
@@ -126,6 +130,7 @@
 </main>
 
 <script src="assets/theme.js"></script>
+<script src="assets/fx.js" defer></script>
 <script>
 function fmt(n) {
   const units = ["B", "KiB", "MiB", "GiB"];
@@ -136,8 +141,28 @@ function fmt(n) {
 
 MB.requireAuth().then(session => {
   document.getElementById("btn-logout").onclick = MB.logout;
-  // 身份卡
-  document.getElementById("avatar").textContent = session.name.slice(0, 1).toUpperCase();
+  // 身份卡与头像
+  const avatarEl = document.getElementById("avatar");
+  const initial = session.name.slice(0, 1).toUpperCase();
+  function applyAvatar(value) {
+    const v = String(value || "").trim();
+    avatarEl.textContent = "";
+    if (/^https?:\/\//i.test(v)) {
+      const img = document.createElement("img");
+      img.src = v; img.alt = "我的头像";
+      img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover";
+      img.onerror = () => { avatarEl.textContent = initial; };
+      avatarEl.appendChild(img);
+    } else {
+      avatarEl.textContent = v ? Array.from(v).slice(0, 2).join("") : initial;
+    }
+  }
+  applyAvatar("");
+  MB.api("/prefs?key=avatar").then(prefs => {
+    const url = prefs && prefs.url ? String(prefs.url) : "";
+    document.getElementById("avatar-input").value = url;
+    applyAvatar(url);
+  }).catch(() => {});
   document.getElementById("id-name").textContent = session.name + (session.admin ? "（管理员）" : "");
   document.getElementById("id-meta").textContent =
     (session.realName ? "真实姓名：" + session.realName + " · " : "") +
@@ -151,9 +176,30 @@ MB.requireAuth().then(session => {
     document.getElementById("id-meta").after(link);
   }
 
-  // 空间占用
+  // 空间占用（后端超时会降级；这里再加一层前端超时，避免永远停在「正在读取…」）
+  const usagePanel = document.getElementById("usage-panel");
+  let usageDone = false;
+  const usageTimer = setTimeout(() => {
+    if (usageDone) return;
+    usageDone = true;
+    usagePanel.textContent = "";
+    const tip = document.createElement("span");
+    tip.textContent = "空间统计响应较慢，已停止等待。";
+    const retry = document.createElement("button");
+    retry.className = "btn-line";
+    retry.style.marginLeft = "10px";
+    retry.textContent = "重新加载";
+    retry.onclick = () => location.reload();
+    usagePanel.append(tip, retry);
+  }, 10000);
   MB.api("/usage/me").then(usage => {
-    const panel = document.getElementById("usage-panel");
+    if (usageDone) return;
+    usageDone = true; clearTimeout(usageTimer);
+    const panel = usagePanel;
+    if (usage.degraded) {
+      panel.textContent = "空间统计暂时不可用，稍后刷新重试即可。";
+      return;
+    }
     const items = [
       { label: "个人空间 /users/" + session.name, used: usage.user.used, quota: usage.user.quota },
       { label: "公共空间 /shared", used: usage.shared.used, quota: usage.shared.quota }
@@ -178,18 +224,25 @@ MB.requireAuth().then(session => {
       panel.appendChild(note);
     }
   }).catch(error => {
-    document.getElementById("usage-panel").textContent = "用量读取失败：" + error.message;
+    if (usageDone) return;
+    usageDone = true; clearTimeout(usageTimer);
+    usagePanel.textContent = "用量读取失败：" + error.message;
   });
 
-  // 签名
+  // 签名与头像
   const bioInput = document.getElementById("bio-input");
   bioInput.value = session.bio || "";
-  document.getElementById("bio-save").onclick = async () => {
+  document.getElementById("profile-save").onclick = async () => {
     const feedback = document.getElementById("bio-feedback");
     feedback.textContent = "保存中…"; feedback.classList.remove("err");
     try {
-      await MB.api("/profile", { method: "POST", json: { bio: bioInput.value } });
-      feedback.textContent = "已保存。";
+      const avatarValue = document.getElementById("avatar-input").value.trim();
+      await Promise.all([
+        MB.api("/profile", { method: "POST", json: { bio: bioInput.value } }),
+        MB.api("/prefs", { method: "POST", json: { k: "avatar", v: { url: avatarValue } } })
+      ]);
+      applyAvatar(avatarValue);
+      feedback.textContent = "已保存。头像会同步到聊天室和用户列表。";
     } catch (e) { feedback.textContent = e.message; feedback.classList.add("err"); }
   };
 

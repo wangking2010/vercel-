@@ -72,9 +72,11 @@
 </main>
 
 <script src="assets/theme.js"></script>
+<script src="assets/fx.js" defer></script>
 <script>
-MB.requireAuth().then(() => {
+Promise.all([MB.requireAuth(), MB.api("/avatars").catch(() => ({ avatars: {} }))]).then(([, avatarData]) => {
   document.getElementById("btn-logout").onclick = MB.logout;
+  window.__avatars = avatarData.avatars || {};
   return MB.api("/users");
 }).then(data => {
   const box = document.getElementById("user-list");
@@ -86,7 +88,16 @@ MB.requireAuth().then(() => {
     row.className = "u-row";
     const avatar = document.createElement("div");
     avatar.className = "avatar";
-    avatar.textContent = user.name.slice(0, 1).toUpperCase();
+    const custom = (window.__avatars || {})[user.name] || "";
+    if (/^https?:\/\//i.test(custom)) {
+      const img = document.createElement("img");
+      img.src = custom; img.alt = user.name;
+      img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover";
+      img.onerror = () => { avatar.textContent = user.name.slice(0, 1).toUpperCase(); };
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = custom || user.name.slice(0, 1).toUpperCase();
+    }
     const main = document.createElement("div");
     const name = document.createElement("div");
     name.className = "u-name";

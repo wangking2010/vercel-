@@ -37,6 +37,8 @@
   }
   @keyframes blink { 50% { opacity: 0; } }
   .hero .actions { margin-top: 30px; display: flex; gap: 12px; flex-wrap: wrap; }
+  /* 导航三组之间的 1px 竖线 */
+  nav .menu .nav-sep { width: 1px; height: 16px; background: var(--line); margin: 0 5px; display: inline-block; }
 
   /* 每日一句与考试倒计时 */
   .daily-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
@@ -46,7 +48,7 @@
   #daily-quote { color: var(--ink-soft); line-height: 1.9; }
   #exam-status { color: var(--accent); font-size: 18px; overflow-wrap: anywhere; }
   .exam-form label { display: block; color: var(--muted); font-size: 13px; margin: 10px 0 4px; }
-  .exam-form input { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; color-scheme: dark; }
+  .exam-form input { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: transparent; color: var(--ink); font: inherit; font-size: 14px; color-scheme: dark; }
   [data-theme="light"] .exam-form input { color-scheme: light; }
   .exam-form input:focus { outline: 1px solid var(--accent); }
   .exam-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
@@ -109,7 +111,7 @@
     background: var(--glass-strong);
     backdrop-filter: blur(26px) saturate(1.3);
     -webkit-backdrop-filter: blur(26px) saturate(1.3);
-    border: 1px solid var(--line); border-radius: 16px;
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
     padding: 26px 28px; position: relative; box-shadow: var(--shadow);
     scrollbar-width: none;
   }
@@ -118,14 +120,14 @@
   .modal .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; line-height: 1.7; }
   .modal label { display: block; font-size: 13.5px; color: var(--muted); margin: 12px 0 5px; }
   .modal input, .modal textarea {
-    width: 100%; padding: 8px 12px; border-radius: 8px;
+    width: 100%; padding: 8px 12px; border-radius: var(--radius-md);
     border: 1px solid var(--line); background: transparent; color: var(--ink);
     font: inherit; font-size: 14px; outline: none;
   }
   .modal input:focus, .modal textarea:focus { border-color: var(--accent); }
   .modal textarea { min-height: 90px; resize: vertical; line-height: 1.7; }
   .modal .row-btns { display: flex; gap: 10px; margin-top: 20px; }
-  .modal .row-btns button { flex: 1; padding: 10px 0; border-radius: 9px; cursor: pointer; font-family: var(--font-ui); font-size: 14px; letter-spacing: 1px; }
+  .modal .row-btns button { flex: 1; padding: 10px 0; border-radius: var(--radius-md); cursor: pointer; font-family: var(--font-ui); font-size: 14px; letter-spacing: 1px; }
   .btn-primary { background: var(--accent); border: none; color: var(--accent-ink); }
   .btn-line { background: none; border: 1px solid var(--line); color: var(--muted); }
   .btn-line:hover { border-color: var(--accent); color: var(--accent); }
@@ -166,17 +168,18 @@
   <div class="logo">※ <b>椋羽</b></div>
   <div class="menu">
     <a href="#about">关于</a>
-    <a href="games.html">小游戏</a>
-    <a href="memory/">🧠 记忆宝</a>
-    <a href="words/">📖 忆溯背单词</a>
-    <a href="chatroom.html">💬 聊天室</a>
-    <a href="wiki">📚 维基阅读</a>
-    <a href="users.html">用户列表</a>
-    <a href="profile.html">个人界面</a>
-    <a href="image.html">图片工作室</a>
     <a href="#notes">笔记</a>
     <a href="#guestbook">留言</a>
     <a href="#contact">联系</a>
+    <i class="nav-sep"></i>
+    <a href="/openwebui">AI 对话</a>
+    <a href="image.html">图片工作室</a>
+    <a href="chatroom.html">聊天室</a>
+    <i class="nav-sep"></i>
+    <a href="games.html">小游戏</a>
+    <a href="memory/">记忆宝</a>
+    <a href="words/">忆溯背单词</a>
+    <a href="wiki">维基阅读</a>
   </div>
   <div class="right">
     <button class="icon-btn" data-theme-toggle>🌙</button>
@@ -194,9 +197,6 @@
     <div class="typing"><span id="typed"></span><span class="cursor"></span></div>
     <div class="actions">
       <a class="btn-solid" href="/openwebui">和 AI 聊两句</a>
-      <a class="btn-ghost" href="games.html">去摸鱼打游戏</a>
-      <a class="btn-ghost" href="memory/">🧠 打开记忆宝</a>
-      <a class="btn-ghost" href="words/">📖 忆溯背单词</a>
       <a class="btn-ghost" href="#notes">看看我的笔记</a>
     </div>
   </header>
@@ -256,7 +256,7 @@
   </section>
 
   <section id="guestbook">
-    <div class="sec-head reveal"><span class="num">05</span><h2>给 wq 留言</h2><span class="rule"></span></div>
+    <div class="sec-head reveal"><span class="num">04</span><h2>给 wq 留言</h2><span class="rule"></span></div>
     <div class="panel reveal">
       <div class="sub" style="color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.9">
         登录后可以留言，内容会永久保存，所有人都能看到。
@@ -271,7 +271,7 @@
   </section>
 
   <section id="contact">
-    <div class="sec-head reveal"><span class="num">04</span><h2>联系我</h2><span class="rule"></span></div>
+    <div class="sec-head reveal"><span class="num">05</span><h2>联系我</h2><span class="rule"></span></div>
     <div class="panel reveal">
       <ul class="contact">
         <li><a id="c-email" href="#">✉&nbsp; 邮箱</a></li>
@@ -360,6 +360,7 @@
 <script src="assets/cloud-config.js"></script>
 <script src="assets/cloud.js"></script>
 <script src="assets/theme.js"></script>
+<script src="assets/fx.js" defer></script>
 <script src="assets/home-modules.js"></script>
 <!-- 看板娘（Live2D 形象 + 聊天，复用 /api/chat，需记忆宝登录） -->
 <script src="assets/live2d-girl.js?v=20261129" defer></script>

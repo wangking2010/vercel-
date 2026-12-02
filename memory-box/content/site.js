@@ -177,7 +177,51 @@ export const SECTIONS = [
   }
 ];
 
+/* 友情链接默认清单：洛谷系 + 常用学习/工具站。
+   实际展示以云端 /api/links 为准：所有登录用户都可以添加，只有管理员能修改/删除。
+   每条：{ name, url, desc } */
+export const LINKS = [
+  { name: "洛谷", url: "https://www.luogu.com.cn/", desc: "算法竞赛社区" },
+  { name: "洛谷题库", url: "https://www.luogu.com.cn/problem/list", desc: "按难度刷题" },
+  { name: "洛谷比赛", url: "https://www.luogu.com.cn/contest/list", desc: "每周联赛与模拟赛" },
+  { name: "洛谷题单", url: "https://www.luogu.com.cn/training/list", desc: "成体系的练习路线" },
+  { name: "洛谷题解", url: "https://www.luogu.com.cn/discuss", desc: "讨论与题解" },
+  { name: "洛谷博客", url: "https://www.luogu.com.cn/blog", desc: "竞赛学习笔记" },
+  { name: "洛谷剪贴板", url: "https://www.luogu.com.cn/paste", desc: "临时存代码" },
+  { name: "我的论坛", url: "https://qwwq.flarum.cloud/", desc: "长期讨论与灌水" },
+  { name: "WorkBuddy", url: "https://www.workbuddy.cn/", desc: "本站的开发搭子" },
+  { name: "OI Wiki", url: "https://oi-wiki.org/", desc: "算法竞赛百科" },
+  { name: "cppreference", url: "https://en.cppreference.com/", desc: "C++ 标准库手册" },
+  { name: "力扣", url: "https://leetcode.cn/", desc: "算法面试练习" },
+  { name: "Codeforces", url: "https://codeforces.com/", desc: "国际算法竞赛" },
+  { name: "AtCoder", url: "https://atcoder.jp/", desc: "日本算法竞赛" },
+  { name: "GeoGebra", url: "https://www.geogebra.org/", desc: "数学动态绘图" },
+  { name: "Desmos", url: "https://www.desmos.com/calculator", desc: "在线函数计算器" },
+  { name: "Wolfram Alpha", url: "https://www.wolframalpha.com/", desc: "计算与知识引擎" },
+  { name: "小游戏合集", url: "https://game.hullqin.cn/", desc: "几十个小游戏" }
+];
+
 export const CHANGELOG = [
+  {
+    version: "v2.4.0",
+    date: "2026-12-01",
+    title: "造物主改为 AI 叙事，聊天室与个人界面修正",
+    items: [
+      "1% 造物主：故事正文全部由本站 AI 生成，内置剧情只结算数值；AI 设置与 AI 对话页共用。",
+      "造物主新增 AI 自动优化草案、世界观展开（打字机／跳过／倍速／自动或手动），选项与点数流水改用方框和醒目标记。",
+      "聊天室删除聊天开启后仍占位的空态块，左侧联系人栏可收起；个人主页可设置自定义头像，空间占用不再无限转圈。"
+    ]
+  },
+  {
+    version: "v2.3.0",
+    date: "2026-12-01",
+    title: "友情链接扩充为全局共享清单",
+    items: [
+      "友情链接新增洛谷系、题库、OI Wiki 等 18 条默认站点，统一显示为蓝色超链接卡片。",
+      "登录用户可从导航「友情链接」进入 welcome.html?links=1 添加新链接，添加后普通用户不可删减。",
+      "管理员可直接在页面上修改或删除任意友情链接。"
+    ]
+  },
   {
     version: "v2.2.0",
     date: "2026-11-16",

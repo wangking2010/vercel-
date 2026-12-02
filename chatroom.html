@@ -58,7 +58,11 @@
   .bar button.ghost:hover { color: var(--ink); border-color: var(--accent); }
   #nav-back { display: none; }
   /* 修复：右上角按钮在部分渲染环境下不绘制（合成层 bug），强制自身提升 GPU 层并加可见底色 */
-  #theme, #reload { transform: translateZ(0); }
+  #theme, #reload, #side-toggle { transform: translateZ(0); }
+
+  /* 左侧联系人栏可收起：收起后聊天区独占右侧 */
+  body.side-collapsed #app { grid-template-columns: minmax(0, 1fr); }
+  body.side-collapsed #side { display: none; }
 
   /* ---------- 主体 ---------- */
   #app {
@@ -110,6 +114,8 @@
     color: var(--muted); font-size: 14px; padding: 24px;
   }
   #empty p { max-width: 30em; }
+  /* 关键修复：hidden 属性必须胜过 display:grid，否则切到聊天后空态仍然占一大块 */
+  #empty[hidden] { display: none; }
   #chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #chat[hidden] { display: none; }
   #peer-head {
@@ -247,6 +253,7 @@
   <h1><b>聊天室</b></h1>
   <span class="spacer"></span>
   <span class="who" id="who"></span>
+  <button id="side-toggle" class="ghost" title="收起 / 展开联系人栏" aria-label="收起或展开联系人栏">☰</button>
   <button id="theme" class="ghost" title="切换明暗">☾</button>
   <button id="reload" class="ghost" title="刷新">↻</button>
 </header>
@@ -331,6 +338,7 @@
   var canSend = true;
   var busy = false;
   var filter = "";
+  var avatars = {};        // 用户自定义头像：用户名 → 图片网址 / emoji
   var readTimer = 0;
 
   /* ---------- 请求 ---------- */
@@ -361,9 +369,19 @@
   /* ---------- 小工具 ---------- */
   function avatar(text) {
     var node = el("span", "avatar");
-    node.textContent = Array.from(String(text || "?" )).slice(-2).join("");
+    var key = String(text || "");
+    var custom = avatars[key] || "";
+    if (/^https?:\/\//i.test(custom)) {
+      var img = document.createElement("img");
+      img.src = custom; img.alt = key;
+      img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover";
+      img.onerror = function () { node.textContent = Array.from(key || "?").slice(-2).join(""); };
+      node.appendChild(img);
+      return node;
+    }
+    node.textContent = custom || Array.from(key || "?" ).slice(-2).join("");
     var hash = 0;
-    for (var i = 0; i < String(text || "").length; i++) hash = (hash * 31 + String(text).charCodeAt(i)) >>> 0;
+    for (var i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
     node.style.background = "hsl(" + (hash % 360) + " 34% 46%)";
     return node;
   }
@@ -433,7 +451,10 @@
         me = session;
         hideLogin();
         $("#who").textContent = session.user + (session.admin ? " · 管理员" : "");
-        return loadSummary();
+        return Promise.all([
+          loadSummary(),
+          api("/api/mb/avatars", { auth: false }).then(function (data) { avatars = data.avatars || {}; }).catch(function () {})
+        ]);
       })
       .then(function () {
         if (!summary) return;
@@ -1092,6 +1113,10 @@
     renderRooms();
   });
   $("#nav-back").onclick = function () { document.body.classList.remove("viewing"); };
+  $("#side-toggle").onclick = function () {
+    document.body.classList.toggle("side-collapsed");
+    if (current) scrollToEnd(true);
+  };
   $("#reload").onclick = function () {
     boot().then(function () { toast("已刷新"); });
   };

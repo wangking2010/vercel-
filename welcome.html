@@ -6,8 +6,8 @@
 <title>欢迎来到椋羽</title>
 <link rel="stylesheet" href="assets/theme.css">
 <script>
-  // 已经登录的人不用再看引导页；管理员可用 ?edit=1 进来改文案
-  if (localStorage.getItem("mb_token") && !/[?&]edit=1/.test(location.search)) location.replace("index.html");
+  // 已经登录的人不用再看引导页；管理员可用 ?edit=1 改文案，登录用户可用 ?links=1 管理友情链接
+  if (localStorage.getItem("mb_token") && !/[?&](edit=1|links=1)/.test(location.search)) location.replace("index.html");
 </script>
 <style>
   /* ================= 本页独立配色：白底 · 靛蓝主色 ================= */
@@ -218,6 +218,17 @@
   }
   .qa .q i { font-style: normal; color: var(--w-accent); font-family: "Baskerville", serif; font-size: 13px; }
   .qa .a { font-size: 14.2px; line-height: 1.95; color: var(--ink-soft); text-align: justify; }
+  /* 友情链接：蓝色超链接卡片 */
+  .link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 9px; margin-top: 8px; }
+  .link-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--w-line); border-radius: 10px; background: rgba(127,127,127,.045); }
+  .link-card a { color: #3568d8; font-size: 14px; font-weight: 600; text-decoration: none; }
+  .link-card a:hover { text-decoration: underline; }
+  .link-card small { color: var(--w-muted); font-size: 12px; line-height: 1.5; }
+  .link-card .by { color: var(--w-muted); font-size: 11px; }
+  .link-tools { display: flex; gap: 6px; margin-top: 4px; }
+  .link-tools button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--w-line); border-radius: 6px; background: none; color: var(--w-muted); cursor: pointer; }
+  .link-tools button:hover { color: #3568d8; border-color: #3568d8; }
+  .link-add { margin-top: 12px; }
   .acc-inner a { color: var(--w-accent); text-decoration: none; border-bottom: 1px dashed rgba(59, 91, 219, .5); }
 
   /* 版本更新 */
@@ -440,6 +451,24 @@
   </div>
 </div>
 
+<!-- 友情链接添加/编辑面板（登录用户可加，管理员可改） -->
+<div class="editor" id="link-editor">
+  <div class="editor-card" style="max-width:520px">
+    <h3 id="link-editor-title">添加友情链接</h3>
+    <div class="sub">链接对所有人生效。添加后不能由普通用户删减；管理员可以修改。</div>
+    <div class="edit-sec">
+      <input type="text" id="link-name" placeholder="站点名称，例如：洛谷题库" maxlength="40">
+      <input type="url" id="link-url" placeholder="https://…（完整网址）" maxlength="400">
+      <input type="text" id="link-desc" placeholder="一句话介绍（选填）" maxlength="120">
+    </div>
+    <div class="editor-note" id="link-note"></div>
+    <div class="edit-foot">
+      <button class="ghost" type="button" id="link-cancel">取消</button>
+      <button class="primary" type="button" id="link-save">保存</button>
+    </div>
+  </div>
+</div>
+
 <script>
 /* ================= 密集粒子网络（鼠标可扰动，效果更明显） ================= */
 (function () {
@@ -594,7 +623,7 @@ document.getElementById("reg-do").onclick = async () => {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const escAttr = s => esc(s).replace(/'/g, "&#39;");
 
-  const state = { site: null, admin: false };
+  const state = { site: null, admin: false, loggedIn: false, links: [] };
 
   const FALLBACK = {
     sections: [{
@@ -610,6 +639,17 @@ document.getElementById("reg-do").onclick = async () => {
       .replace(/(https?:\/\/[^\s<>"，。]+)/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)
       .replace(/(^|[\s（(])((?:qwwq\.flarum\.cloud|www\.workbuddy\.cn|workbuddy\.cn))/g,
         (m, pre, host) => `${pre}<a href="https://${host}" target="_blank" rel="noopener noreferrer">${host}</a>`);
+  }
+
+  function renderLinkCard() {
+    const list = state.links || [];
+    const items = list.map((l, i) => `<div class="link-card" data-i="${i}">
+      <a href="${escAttr(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name || l.url)} ↗</a>
+      <small>${esc(l.desc || "")}</small>
+      ${l.by ? `<span class="by">由 ${esc(l.by)} 添加</span>` : ""}
+      ${state.admin ? `<div class="link-tools"><button type="button" data-link-edit="${i}">修改</button><button type="button" data-link-remove="${i}">删除</button></div>` : ""}
+    </div>`).join("");
+    return `<div class="link-grid">${items}</div>${state.loggedIn ? '<button class="tool-btn link-add" id="add-link" type="button">＋ 添加友情链接</button>' : ""}`;
   }
 
   function accHead(index, title, en, countText) {
@@ -628,7 +668,8 @@ document.getElementById("reg-do").onclick = async () => {
       const body = [
         s.lead ? `<div class="lead">${linkify(s.lead)}</div>` : "",
         ...(s.paragraphs || []).map(p => `<p>${linkify(p)}</p>`),
-        ...(s.faq || []).map(f => `<div class="qa"><div class="q"><i>Q</i><span>${esc(f.q)}</span></div><div class="a">${linkify(f.a)}</div></div>`)
+        ...(s.faq || []).map(f => `<div class="qa"><div class="q"><i>Q</i><span>${esc(f.q)}</span></div><div class="a">${linkify(f.a)}</div></div>`),
+        s.id === "links" ? renderLinkCard() : ""
       ].join("");
       return `<div class="acc${i < 2 ? " open" : ""}">${accHead(idx, s.title, s.en, total + " 条")}
         <div class="acc-body"><div class="acc-inner">${body}</div></div></div>`;
@@ -650,9 +691,15 @@ document.getElementById("reg-do").onclick = async () => {
 
   async function load() {
     try {
-      state.site = await MB.api("/site");
+      const [site, links] = await Promise.all([
+        MB.api("/site"),
+        MB.api("/links").catch(() => ({ links: [] }))
+      ]);
+      state.site = site;
+      state.links = links.links || [];
     } catch (_) {
       state.site = FALLBACK;
+      state.links = [];
     }
     renderSections(state.site.sections || []);
     renderLog(state.site.changelog || []);
@@ -757,17 +804,63 @@ document.getElementById("reg-do").onclick = async () => {
     }
   });
 
+  /* ---------- 友情链接：添加 / 管理员修改 ---------- */
+  let editingLink = -1;
+  function openLinkEditor(index = -1) {
+    editingLink = index;
+    const l = state.links[index] || {};
+    $("link-editor-title").textContent = index < 0 ? "添加友情链接" : "修改友情链接";
+    $("link-name").value = l.name || "";
+    $("link-url").value = l.url || "";
+    $("link-desc").value = l.desc || "";
+    $("link-note").textContent = "";
+    $("link-editor").classList.add("on");
+  }
+  $("link-cancel").onclick = () => $("link-editor").classList.remove("on");
+  $("link-save").onclick = async () => {
+    const payload = {
+      action: editingLink < 0 ? "add" : "edit",
+      index: editingLink,
+      name: $("link-name").value.trim(),
+      url: $("link-url").value.trim(),
+      desc: $("link-desc").value.trim()
+    };
+    if (!payload.url) { $("link-note").textContent = "请填写网址"; return; }
+    $("link-save").disabled = true;
+    try {
+      const data = await MB.api("/links", { method: "POST", json: payload });
+      state.links = data.links || [];
+      renderSections(state.site.sections || []);
+      $("link-editor").classList.remove("on");
+    } catch (e) { $("link-note").textContent = e.message; }
+    finally { $("link-save").disabled = false; }
+  };
+  document.addEventListener("click", async event => {
+    if (event.target.closest("#add-link")) { openLinkEditor(); return; }
+    const edit = event.target.closest("[data-link-edit]");
+    if (edit) { openLinkEditor(Number(edit.dataset.linkEdit)); return; }
+    const del = event.target.closest("[data-link-remove]");
+    if (del && confirm("确定删除这条友情链接？")) {
+      try {
+        const data = await MB.api("/links", { method: "POST", json: { action: "remove", index: Number(del.dataset.linkRemove) } });
+        state.links = data.links || [];
+        renderSections(state.site.sections || []);
+      } catch (e) { alert(e.message); }
+    }
+  });
+
   (async function start() {
+    try {
+      const session = await MB.session();
+      state.loggedIn = !!session?.user;
+      state.admin = !!session?.admin;
+    } catch (_) { /* 未登录：保持访客视图 */ }
     await load();
     if (!wantEdit) return;
-    try {
-      const session = await MB.session(true);
-      if (!session.admin) { alert("只有管理员可以编辑引导页文案。"); return; }
-      state.admin = true;
-      $("admin-bar").classList.add("on");
-      const authCard = document.querySelector(".auth-box");
-      if (authCard) authCard.style.display = "none";
-    } catch (_) { /* 未登录：保持访客视图 */ }
+    if (!state.admin) { alert("只有管理员可以编辑引导页文案。"); return; }
+    $("admin-bar").classList.add("on");
+    const authCard = document.querySelector(".auth-box");
+    if (authCard) authCard.style.display = "none";
   })();
 })();
 </script>

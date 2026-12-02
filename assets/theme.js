@@ -59,6 +59,11 @@
             '<input type="range" id="ui-font" min="14" max="22" step="1">' +
             '<span class="val" id="ui-font-val">17</span>' +
           '</div>' +
+          '<label>氛围特效（羽尘 / 光标 / 点击烟火）</label>' +
+          '<div class="row-btns">' +
+            '<button class="mini-btn" data-fx-pick="on" type="button">✦ 开启</button>' +
+            '<button class="mini-btn" data-fx-pick="off" type="button">○ 关闭</button>' +
+          '</div>' +
           '<label>背景图</label>' +
           '<input type="url" id="ui-bg-url" placeholder="粘贴图片链接（https://…）">' +
           '<div class="row-btns">' +
@@ -83,6 +88,18 @@
     document.querySelectorAll("[data-theme-pick]").forEach(b => {
       b.onclick = () => setTheme(b.dataset.themePick);
     });
+
+    // 氛围特效开关：偏好存 ui_prefs_v1.fx，与 fx.js 共享
+    function syncFx() {
+      var on = window.FX ? window.FX.get() : false;
+      document.querySelectorAll("[data-fx-pick]").forEach(b => {
+        b.classList.toggle("on", (b.dataset.fxPick === "on") === on);
+      });
+    }
+    document.querySelectorAll("[data-fx-pick]").forEach(b => {
+      b.onclick = () => { if (window.FX) window.FX.set(b.dataset.fxPick === "on"); syncFx(); };
+    });
+    syncFx();
 
     document.getElementById("ui-font").addEventListener("input", e => {
       ui.font = +e.target.value;
