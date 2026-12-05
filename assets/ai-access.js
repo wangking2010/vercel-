@@ -14,8 +14,8 @@
   window.SiteAI = {
     async fetch(input, init, transport = nativeFetch) {
       const url = new URL(typeof input === "string" ? input : input.url, location.href);
-      if (url.origin !== location.origin || !["/api/chat", "/api/check"].includes(url.pathname) || url.search || url.hash) {
-        throw new Error("AI 请求只能发往本站 /api/chat 与 /api/check。");
+      if (url.origin !== location.origin || !["/api/chat", "/api/check", "/api/pool"].includes(url.pathname) || url.search || url.hash) {
+        throw new Error("AI 请求只能发往本站 /api/chat、/api/check 与 /api/pool。");
       }
       const auth = loginToken();
       if (!auth) throw new Error("请先用记忆宝账号登录后再使用 AI。");
