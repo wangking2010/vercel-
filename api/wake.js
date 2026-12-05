@@ -13,7 +13,8 @@
 //   2. 启动请求做实例内节流，避免一个人连点五次发五个 start。
 //   3. 任何一步失败都返回可读原因，前端降级回站内 AI 页，不留白屏。
 
-const PUBLIC_URL = (process.env.OPENWEBUI_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+const DEFAULT_PUBLIC_URL = "https://bookish-spoon-75wxwq6v6ggcrjjp-8080.app.github.dev";
+const PUBLIC_URL = (process.env.OPENWEBUI_PUBLIC_URL || DEFAULT_PUBLIC_URL).trim().replace(/\/+$/, "");
 const TOKEN = (process.env.CODESPACES_TOKEN || "").trim();
 const API = "https://api.github.com";
 const HEADERS = {

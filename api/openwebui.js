@@ -4,7 +4,7 @@
 // 放在同一个函数里，是为了不额外占用 Vercel Hobby 的函数名额。
 function resolveTarget(req) {
   try {
-    const url = new URL((process.env.OPENWEBUI_PUBLIC_URL || "").trim());
+    const url = new URL((process.env.OPENWEBUI_PUBLIC_URL || "https://bookish-spoon-75wxwq6v6ggcrjjp-8080.app.github.dev").trim());
     const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
     const siteHost = (req.headers?.host || "").toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
     if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash &&
