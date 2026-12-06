@@ -54,21 +54,27 @@ async function probePublic() {
       signal: AbortSignal.timeout(8000)
     });
     const text = (await r.text()).slice(0, 12000);
+    const dbg = {
+      status: r.status,
+      len: text.length,
+      title: (text.match(/<title>([^<]*)<\/title>/i) || [])[1] || "",
+      head: text.slice(0, 120).replace(/\s+/g, " ")
+    };
     if (/Open WebUI/i.test(text)) return { alive: true };
     // GitHub 对每个新客户端会先弹一次「Codespaces Access Port」安全页，
     // 能拿到它说明端口是通的，访客点一下 Continue 就进得去。
     if (r.ok && /Codespaces Access Port|codespaces\/auth/i.test(text)) {
-      return { alive: true, gated: true };
+      return { alive: true, gated: true, debug: dbg };
     }
     if (r.status === 404) {
-      return { alive: false, reason: "码空间已停机（GitHub 对停机的实例只回 404）。先叫醒它，再回来刷新。" };
+      return { alive: false, reason: "码空间已停机（GitHub 对停机的实例只回 404）。先叫醒它，再回来刷新。", debug: dbg };
     }
     if (r.status === 401 || r.status === 403) {
-      return { alive: false, reason: "8080 端口又被打成私有了，需要重新设成 Public 才能对外。" };
+      return { alive: false, reason: "8080 端口又被打成私有了，需要重新设成 Public 才能对外。", debug: dbg };
     }
-    return { alive: false, reason: "8080 还没站起来，可能容器正在重启。等一分钟再刷新。" };
+    return { alive: false, reason: "8080 还没站起来，可能容器正在重启。等一分钟再刷新。", debug: dbg };
   } catch (error) {
-    return { alive: false, reason: "探活超时或网络异常，先当它没醒。" };
+    return { alive: false, reason: "探活超时或网络异常，先当它没醒。", debug: { error: String(error && error.message || error) } };
   }
 }
 
@@ -121,7 +127,8 @@ export default async function handler(req, res) {
     return json(res, 200, {
       ok: true, state: "down", url: PUBLIC_URL, codespace: name,
       wakeUrl: "https://github.com/codespaces",
-      message: probe.reason || "码空间停着（闲置会自动停机），需要先叫醒它。"
+      message: probe.reason || "码空间停着（闲置会自动停机），需要先叫醒它。",
+      debug: probe.debug
     });
   }
 
