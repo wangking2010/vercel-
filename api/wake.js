@@ -53,12 +53,18 @@ async function probePublic() {
       headers: { "User-Agent": HEADERS["User-Agent"], Accept: "text/html" },
       signal: AbortSignal.timeout(8000)
     });
-    const text = (await r.text()).slice(0, 6000);
-    const isGateway = /codespaces\/auth|github\.dev\/auth/i.test(text);
-    const isWebui = /Open WebUI/i.test(text);
-    if (r.ok && isWebui && !isGateway) return { alive: true };
-    if (r.status === 404 || isGateway) {
+    const text = (await r.text()).slice(0, 12000);
+    if (/Open WebUI/i.test(text)) return { alive: true };
+    // GitHub 对每个新客户端会先弹一次「Codespaces Access Port」安全页，
+    // 能拿到它说明端口是通的，访客点一下 Continue 就进得去。
+    if (r.ok && /Codespaces Access Port|codespaces\/auth/i.test(text)) {
+      return { alive: true, gated: true };
+    }
+    if (r.status === 404) {
       return { alive: false, reason: "码空间已停机（GitHub 对停机的实例只回 404）。先叫醒它，再回来刷新。" };
+    }
+    if (r.status === 401 || r.status === 403) {
+      return { alive: false, reason: "8080 端口又被打成私有了，需要重新设成 Public 才能对外。" };
     }
     return { alive: false, reason: "8080 还没站起来，可能容器正在重启。等一分钟再刷新。" };
   } catch (error) {
@@ -106,8 +112,10 @@ export default async function handler(req, res) {
     const probe = await probePublic();
     if (probe.alive) {
       return json(res, 200, {
-        ok: true, state: "running", url: PUBLIC_URL, codespace: name,
-        message: "Open WebUI 已在线，正在进入。"
+        ok: true, state: "running", url: PUBLIC_URL, codespace: name, gated: !!probe.gated,
+        message: probe.gated
+          ? "端口是通的。第一次进会看到 GitHub 的一次性提示页，点 Continue 就能进去。"
+          : "Open WebUI 已在线，正在进入。"
       });
     }
     return json(res, 200, {
