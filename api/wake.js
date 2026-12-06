@@ -67,7 +67,7 @@ async function probePublic() {
       return { alive: false, reason: "码空间在停机，或 8080 端口被打回了私有（GitHub 只回 401）。先叫醒并恢复公开，再回来刷新。", debug: dbg };
     }
     if (r.status === 404) {
-      return { alive: false, reason: "这个地址已经找不到实例了（404），码空间可能被删除或改了名字。", debug: dbg };
+      return { alive: false, reason: "码空间已停机（停机后 GitHub 对这个地址只回 404）。先叫醒它，再回来刷新。", debug: dbg };
     }
     return { alive: false, reason: "端口没应答，容器可能还在启动。等一分钟再刷新。", debug: dbg };
   } catch (error) {
