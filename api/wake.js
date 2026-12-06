@@ -53,7 +53,7 @@ async function probePublic() {
       headers: { "User-Agent": HEADERS["User-Agent"], Accept: "text/html" },
       signal: AbortSignal.timeout(8000)
     });
-    const text = (await r.text()).slice(0, 12000);
+    const text = await r.text();
     const dbg = {
       status: r.status,
       len: text.length,
