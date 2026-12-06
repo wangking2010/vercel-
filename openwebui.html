@@ -51,6 +51,7 @@
 
   <div class="row">
     <a class="primary" id="go" href="#" style="display:none">立即进入</a>
+    <a class="primary" id="wake" href="#" target="_blank" rel="noopener" style="display:none">去叫醒它</a>
     <a id="retry" href="#" style="display:none">重新唤醒</a>
     <a href="/ai">改用站内 AI</a>
     <a href="/">回首页</a>
@@ -64,7 +65,7 @@
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
   var title = $("#title"), desc = $("#desc"), stateEl = $("#state"), dot = $("#dot");
-  var bar = $("#bar"), go = $("#go"), retry = $("#retry"), note = $("#note");
+  var bar = $("#bar"), go = $("#go"), retry = $("#retry"), note = $("#note"), wake = $("#wake");
 
   var startedAt = Date.now();
   var timer = null;
@@ -119,6 +120,18 @@
         }
         if (data.state === "running") return enter(data.url);
         if (data.state === "error") return fail(data.message || "GitHub 那边报错了。");
+        if (data.state === "down") {
+          stop();
+          title.textContent = "码空间睡着了";
+          desc.textContent = data.message || "它闲置就会自动停机，需要先叫醒。";
+          set("error", "已停机");
+          wake.href = data.wakeUrl || "https://github.com/codespaces";
+          wake.style.display = "";
+          retry.style.display = "";
+          retry.href = location.pathname + "?again=" + Date.now();
+          note.textContent = "点「去叫醒它」→ 在列表里选中这台码空间 → 等状态变成 Active（约 1 分钟）→ 回来点「重新唤醒」。";
+          return;
+        }
         if (data.state === "unknown") {
           // 没令牌时只能赌一把：让它自己跳，打不开再退回来
           title.textContent = "不确定它醒着没有";

@@ -40,6 +40,32 @@ function json(res, status, payload) {
   res.status(status).end(JSON.stringify(payload));
 }
 
+/**
+ * 服务器端探活：直接请求 8080，判断它到底是「Open WebUI 在跑」，
+ * 还是「码空间停机 / 端口私有」时 GitHub 返回的中介页。
+ * 没配令牌时靠它说实话，不再赌一把把访客甩进 404。
+ */
+async function probePublic() {
+  try {
+    const r = await fetch(PUBLIC_URL.replace(/\/+$/, "") + "/", {
+      method: "GET",
+      redirect: "follow",
+      headers: { "User-Agent": HEADERS["User-Agent"], Accept: "text/html" },
+      signal: AbortSignal.timeout(8000)
+    });
+    const text = (await r.text()).slice(0, 6000);
+    const isGateway = /codespaces\/auth|github\.dev\/auth/i.test(text);
+    const isWebui = /Open WebUI/i.test(text);
+    if (r.ok && isWebui && !isGateway) return { alive: true };
+    if (r.status === 404 || isGateway) {
+      return { alive: false, reason: "码空间已停机（GitHub 对停机的实例只回 404）。先叫醒它，再回来刷新。" };
+    }
+    return { alive: false, reason: "8080 还没站起来，可能容器正在重启。等一分钟再刷新。" };
+  } catch (error) {
+    return { alive: false, reason: "探活超时或网络异常，先当它没醒。" };
+  }
+}
+
 async function gh(path, init = {}) {
   const r = await fetch(API + path, {
     ...init,
@@ -76,10 +102,18 @@ export default async function handler(req, res) {
 
   const name = codespaceName();
   if (!TOKEN || !name) {
-    // 没配令牌就老实说：不知道睡没睡，让用户自己点
+    // 没令牌 -> 不能替你按 Start，但可以探活，把真实状态告诉你
+    const probe = await probePublic();
+    if (probe.alive) {
+      return json(res, 200, {
+        ok: true, state: "running", url: PUBLIC_URL, codespace: name,
+        message: "Open WebUI 已在线，正在进入。"
+      });
+    }
     return json(res, 200, {
-      ok: true, state: "unknown", url: PUBLIC_URL, codespace: name,
-      message: TOKEN ? "没能从地址里认出码空间名，请补 CODESPACE_NAME。" : "没配 CODESPACES_TOKEN，无法自动唤醒；实例可能已休眠。"
+      ok: true, state: "down", url: PUBLIC_URL, codespace: name,
+      wakeUrl: "https://github.com/codespaces",
+      message: probe.reason || "码空间停着（闲置会自动停机），需要先叫醒它。"
     });
   }
 
