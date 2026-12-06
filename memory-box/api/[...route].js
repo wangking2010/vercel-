@@ -528,6 +528,18 @@ async function handleGet(req, res, url, route) {
   // 友情链接：公开可读
   if (route === "/api/links") return json(res, await linksPayload());
 
+  // 小游戏排行榜：公开可读（按分数降序，每人每游戏仅最高分一条）
+  if (route === "/api/game-scores") {
+    const game = (query("game") || "life-restart").slice(0, 40);
+    const limit = Math.min(Math.max(Number(query("limit") || 50), 1), 100);
+    const rows = await select(
+      "mb_game_scores",
+      `game=eq.${encodeURIComponent(game)}&select=name,display,score,age,judge,talents,created_at&order=score.desc,created_at.asc&limit=${limit}`
+    );
+    const me = id ? rows.find(r => r.name === id.name) : null;
+    return json(res, { list: rows, mine: me || null, me: id ? id.name : "" });
+  }
+
   if (route === "/api/session") {
     return json(res, {
       user: id ? id.name : "",
@@ -724,6 +736,35 @@ async function handlePost(req, res, url, route) {
     if (!session) return fail(res, 401, "账号或密码错误、请求过频或会话已满");
     await logs.log("login", session.name);
     return json(res, session);
+  }
+
+  /* 提交小游戏成绩：需登录，绑定账号，每人每游戏仅保留最高分 */
+  if (route === "/api/game-scores") {
+    if (!id) return fail(res, 401, "请先登录后再提交成绩");
+    const game = text(input, "game").slice(0, 40) || "life-restart";
+    if (!/^[a-z0-9_-]+$/i.test(game)) return fail(res, 400, "游戏标识不合法");
+    const score = Math.floor(Number(input.score));
+    const age = Math.floor(Number(input.age));
+    if (!Number.isFinite(score) || score < 0 || score > 100000) return fail(res, 400, "分数不合法");
+    if (!Number.isFinite(age) || age < 0 || age > 100000) return fail(res, 400, "享年不合法");
+    const judge = text(input, "judge").slice(0, 20);
+    const talents = Array.isArray(input.talents) ? input.talents.slice(0, 10).map(v => String(v).slice(0, 60)) : [];
+    const display = (id.realName || id.name).slice(0, 40);
+
+    const old = await select("mb_game_scores", `game=eq.${encodeURIComponent(game)}&name=eq.${encodeURIComponent(id.name)}&select=id,score&limit=1`);
+    const prev = old?.[0];
+    if (prev && Number(prev.score) >= score) {
+      return json(res, { ok: true, updated: false, best: Number(prev.score) });
+    }
+    const row = { game, name: id.name, display, score, age, judge, talents, created_at: new Date().toISOString() };
+    if (prev) {
+      await update("mb_game_scores", `id=eq.${prev.id}`, row, { prefer: "return=minimal" });
+    } else {
+      await insert("mb_game_scores", row, { prefer: "return=minimal" });
+    }
+    const all = await select("mb_game_scores", `game=eq.${encodeURIComponent(game)}&select=score`);
+    const rank = all.filter(r => Number(r.score) > score).length + 1;
+    return json(res, { ok: true, updated: true, best: score, rank, total: all.length });
   }
 
   /* 引导页文案保存（管理员） */

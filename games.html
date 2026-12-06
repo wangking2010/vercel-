@@ -51,6 +51,11 @@
     <div id="recent-grid" class="card-grid"></div>
   </section>
 
+  <section id="life-rank" class="reveal on">
+    <div class="sec-head"><h2>人生重开 · 排行榜</h2><span class="rule"></span><span class="more">全站玩家 · 按总评</span></div>
+    <div class="panel" id="life-rank-body" style="padding:14px 18px;color:var(--muted);font-size:14px">加载排行榜…</div>
+  </section>
+
   <div id="cats"></div>
 </main>
 
@@ -60,6 +65,7 @@
 <script src="assets/fx.js" defer></script>
 <script>
 const GAMES = [
+  { cat: "本站自制", name: "人生重开模拟器", url: "pages/life-restart/view/index.html", desc: "抽天赋、分配属性、模拟一生 · 登录后成绩进全站排行榜", rank: true },
   { cat: "本站自制", name: "1% 造物主", url: "pages/creator/index.html", desc: "文字冒险：改写现实，一点一点夺取世界" },
   { cat: "摸鱼小游戏", name: "扫雷", url: "https://www.minesweeper.cn/", desc: "经典扫雷，左键挖格右键插旗" },
   { cat: "摸鱼小游戏", name: "小游戏合集（hullqin）", url: "https://game.hullqin.cn/", desc: "几十个小游戏一站全有，还带 UNO" },
@@ -196,6 +202,32 @@ function render(keyword) {
 document.getElementById("q").addEventListener("input", e => render(e.target.value));
 renderRecent();
 render("");
+
+// 人生重开排行榜（公开可读，未登录也能看）
+(async function loadLifeRank(){
+  const box = document.getElementById("life-rank-body");
+  try {
+    const url = (window.MB && MB.BASE) ? (MB.BASE + "/game-scores?game=life-restart&limit=10") : "/api/mb/game-scores?game=life-restart&limit=10";
+    const res = await fetch(url, { headers: (window.MB && MB.token()) ? { Authorization: "Bearer " + MB.token() } : {} });
+    const data = await res.json();
+    const list = data.list || [];
+    if (!list.length) { box.innerHTML = '还没有人上榜，<a href="pages/life-restart/view/index.html">去玩一局</a> 当第一名吧～'; return; }
+    const medal = i => ["🥇","🥈","🥉"][i] || (i+1);
+    const rows = list.map((r,i)=>`<tr${(data.me&&r.name===data.me)?' style="background:rgba(127,127,127,.12)"':''}>
+      <td style="padding:6px 10px;text-align:right">${medal(i)}</td>
+      <td style="padding:6px 10px">${escapeHtml2(r.display||r.name)}</td>
+      <td style="padding:6px 10px;text-align:right"><b>${r.score}</b></td>
+      <td style="padding:6px 10px">${escapeHtml2(r.judge||'')}</td>
+      <td style="padding:6px 10px;text-align:right">${r.age}岁</td></tr>`).join("");
+    box.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px">
+      <thead><tr style="opacity:.6;font-size:12px"><th style="text-align:right;padding:6px 10px">#</th><th style="padding:6px 10px;text-align:left">玩家</th><th style="text-align:right;padding:6px 10px">总评</th><th style="padding:6px 10px;text-align:left">评价</th><th style="text-align:right;padding:6px 10px">享年</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div style="margin-top:10px"><a href="pages/life-restart/view/index.html" style="color:var(--accent);text-decoration:none">进入游戏 →</a></div>`;
+  } catch(e) {
+    box.textContent = "排行榜暂时不可用：" + (e.message || "未知错误");
+  }
+  function escapeHtml2(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+})();
 </script>
 
 <script src="assets/nav.js"></script>
