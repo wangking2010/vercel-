@@ -14,8 +14,20 @@
       "destination": "/api/mb/deep?__p=:a/:b"
     },
     {
+      "source": "/api/check",
+      "destination": "/api/ops?__p=check"
+    },
+    {
+      "source": "/api/wake",
+      "destination": "/api/ops?__p=wake"
+    },
+    {
+      "source": "/api/gamecloud",
+      "destination": "/api/ops?__p=gamecloud"
+    },
+    {
       "source": "/api/gamecloud/:action",
-      "destination": "/api/gamecloud?__p=:action"
+      "destination": "/api/ops?__p=gamecloud/:action"
     },
     {
       "source": "/memory",

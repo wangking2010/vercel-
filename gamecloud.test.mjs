@@ -86,10 +86,9 @@ function makeRes() {
 }
 
 async function call(action, { cookie = '', form = '' } = {}) {
-  const { default: handler } = await import('./api/gamecloud.js?call=' + Math.random());
-  const url = action
-    ? `http://local/api/gamecloud?__p=${action}`
-    : 'http://local/api/gamecloud';
+  const { default: handler } = await import('./api/ops.js?call=' + Math.random());
+  const p = action ? `gamecloud/${action}` : 'gamecloud';
+  const url = `http://local/api/ops?__p=${p}`;
   const headers = {};
   if (cookie) headers.cookie = cookie;
   const res = makeRes();

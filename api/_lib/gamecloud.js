@@ -13,9 +13,9 @@
    只占一个函数名额。
    ============================================================ */
 
-import { json, fail, readBody } from "../memory-box/lib/http.js";
-import { select, insert, remove } from "../memory-box/lib/supa.js";
-import * as auth from "../memory-box/lib/auth.js";
+import { json, fail, readBody } from "../../memory-box/lib/http.js";
+import { select, insert, remove } from "../../memory-box/lib/supa.js";
+import * as auth from "../../memory-box/lib/auth.js";
 
 const COOKIE = "cav2_token";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 天
