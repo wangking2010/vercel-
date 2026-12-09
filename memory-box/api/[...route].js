@@ -14,6 +14,7 @@ import * as chat from "../lib/chat.js";
 import sbsession from "../lib/sbsession.js";
 import * as logs from "../lib/logs.js";
 import * as secrets from "../lib/secrets.js";
+import * as extauth from "../lib/extauth.js";
 import { SECTIONS as SITE_SECTIONS, CHANGELOG as SITE_CHANGELOG, LINKS as SITE_LINKS } from "../content/site.js";
 import { issueUpload, uploadTicket, completeUpload } from "../lib/uploads.mjs";
 import { b2Config } from "../lib/b2.mjs";
@@ -32,6 +33,12 @@ const text = (object, key) => (typeof object?.[key] === "string" ? object[key] :
 const flag = (object, key) => object?.[key] === true;
 const num = (object, key) => (Number.isFinite(Number(object?.[key])) ? Number(object[key]) : 0);
 const nonce32 = value => /^[0-9a-f]{32}$/i.test(String(value || ""));
+
+/** 302 跳转（OAuth 回调用） */
+function redirect(res, location) {
+  res.writeHead(302, { Location: location, "Cache-Control": "no-store" });
+  res.end();
+}
 
 async function meta(key, fallback) {
   const rows = await select("mb_meta", `k=eq.${encodeURIComponent(key)}&select=v`);
@@ -522,6 +529,30 @@ async function handleGet(req, res, url, route) {
 
   if (route === "/api/network") return json(res, await networkStatus());
 
+  /* ---- Google OAuth（浏览器直接跳转，不走 JSON） ---- */
+  if (route === "/api/google/start") {
+    if (!extauth.googleConfigured()) return fail(res, 503, "Google 登录未配置");
+    const proto = String(req.headers["x-forwarded-proto"] || "https");
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+    const origin = `${proto}://${host}`;
+    return redirect(res, extauth.googleAuthUrl(origin));
+  }
+  if (route === "/api/google/callback") {
+    const proto = String(req.headers["x-forwarded-proto"] || "https");
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+    const origin = `${proto}://${host}`;
+    const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    const back = (fragment) => `${origin}/welcome.html${fragment}`;
+    if (!extauth.googleConfigured()) return redirect(res, back("#mb-error=" + encodeURIComponent("Google 登录未配置")));
+    const result = await extauth.googleHandleCallback({
+      code: query("code"), state: query("state"), origin, ip
+    });
+    if (result.error) return redirect(res, back("#mb-error=" + encodeURIComponent(result.error)));
+    await logs.log("login", result.session.name);
+    return redirect(res, back("#mb-token=" + result.session.token));
+  }
+
+
   // 引导页文案：公开可读（未登录访客也要能看到）
   if (route === "/api/site") return json(res, await sitePayload());
 
@@ -736,6 +767,21 @@ async function handlePost(req, res, url, route) {
     if (!session) return fail(res, 401, "账号或密码错误、请求过频或会话已满");
     await logs.log("login", session.name);
     return json(res, session);
+  }
+
+  /* ---- 邮箱验证码登录 ---- */
+  if (route === "/api/email/code") {
+    const result = await extauth.sendEmailCode(text(input, "email").trim().toLowerCase(), ip);
+    if (result.error) return fail(res, 429, result.error);
+    return json(res, {});
+  }
+  if (route === "/api/email/login") {
+    const result = await extauth.emailCodeLogin(
+      text(input, "email").trim().toLowerCase(), text(input, "code"), ip, text(input, "device")
+    );
+    if (result.error) return fail(res, 401, result.error);
+    await logs.log(result.created ? "register-email" : "login-email", result.session.name);
+    return json(res, { ...result.session, created: !!result.created });
   }
 
   /* 提交小游戏成绩：需登录，绑定账号，每人每游戏仅保留最高分 */
