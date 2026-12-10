@@ -1,0 +1,63 @@
+{
+  "pack": "pack-2026-12-10-14-57",
+  "createdAt": "2026-12-10T14:57:41.064Z",
+  "pages": [
+    {
+      "url": "https://www.runoob.com/python/python-func-map.html",
+      "ok": true,
+      "title": "Python map() 函数 | 菜鸟教程",
+      "textLength": 23951,
+      "contentFile": "content/01-Python_map()_函数_菜鸟教程.md"
+    }
+  ],
+  "media": [
+    {
+      "url": "https://www.runoob.com/images/up.gif",
+      "type": "image",
+      "sourcePage": "https://www.runoob.com/python/python-func-map.html",
+      "downloaded": true,
+      "file": "media/001-image.gif",
+      "bytes": 508
+    },
+    {
+      "url": "https://www.runoob.com/wp-content/uploads/2018/10/20151213160333564.png",
+      "type": "image",
+      "sourcePage": "https://www.runoob.com/python/python-func-map.html",
+      "downloaded": true,
+      "file": "media/002-image.png",
+      "bytes": 3570
+    },
+    {
+      "url": "https://www.jyshare.com/wp-content/uploads/2026/04/volcengine-logo.jpeg",
+      "type": "image",
+      "sourcePage": "https://www.runoob.com/python/python-func-map.html",
+      "downloaded": true,
+      "file": "media/003-image.jpeg",
+      "bytes": 6162
+    },
+    {
+      "url": "https://static.jyshare.com/images/svg/popular-ai-svg/icons/trae.svg",
+      "type": "image",
+      "sourcePage": "https://www.runoob.com/python/python-func-map.html",
+      "downloaded": true,
+      "file": "media/004-image.svg",
+      "bytes": 402
+    },
+    {
+      "url": "https://static.jyshare.com/images/c-runoob-logo48.png",
+      "type": "image",
+      "sourcePage": "https://www.runoob.com/python/python-func-map.html",
+      "downloaded": true,
+      "file": "media/005-image.png",
+      "bytes": 1068
+    },
+    {
+      "url": "https://www.runoob.com/wp-content/themes/runoob/assets/images/qrcode.png",
+      "type": "image",
+      "sourcePage": "https://www.runoob.com/python/python-func-map.html",
+      "downloaded": true,
+      "file": "media/006-image.png",
+      "bytes": 6755
+    }
+  ]
+}
