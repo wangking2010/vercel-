@@ -7,7 +7,8 @@
 <title>AI 对话 · 椋羽</title>
 <link rel="stylesheet" href="assets/theme.css">
 <style>
-  :root { --bg: transparent; }
+  :root { --bg:#f7f8fc; --surface:#fff; --rail:#eef1f8; }
+  :root[data-theme="dark"] { --bg:#111520; --surface:#181e2c; --rail:#151a27; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; }
   body {
@@ -145,9 +146,6 @@
   #send.stop { background: var(--err); color: #fff; }
   .composer-foot { max-width: 780px; margin: 7px auto 0; display: flex; gap: 10px; align-items: center; font-size: 11.5px; color: var(--muted); }
   .composer-foot .spacer { flex: 1; }
-  #provider, #model { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--glass); font-size: 12px; color: var(--ink-soft); }
-  #model { width: 168px; }
-  #provider { width: 108px; cursor: pointer; }
 
   /* ---------- 登录 ---------- */
   .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(10, 14, 24, .45); backdrop-filter: blur(8px); z-index: 30; }
@@ -178,19 +176,34 @@
     body.side-open #side { display: flex; position: fixed; inset: 56px 0 0; z-index: 15; }
     #chat-scroll { padding: 16px 12px 6px; }
     #composer { padding: 10px 12px 14px; }
-    #model { width: 116px; }
-    #provider { width: 92px; }
   }
+  .bar, #side, #composer, .card { background:var(--surface); backdrop-filter:none; }
+  #side { background:var(--rail); }
+  .bar h1 { font-size:19px; font-weight:750; }
+  .bar { padding-inline:clamp(12px,3vw,32px); }
+  .composer-inner { background:var(--bg); }
+  .composer-inner:focus-within { border-color:var(--accent); }
+  #input { min-width:0; }
+  .bubble { background:var(--surface); box-shadow:none; }
+  .turn > div { min-width:0; }
+  #model { min-width:0; width:min(310px,100%); min-height:38px; font:inherit; font-size:13px; padding:5px 9px; border-radius:10px; border:1px solid var(--line); color:var(--ink); background:var(--surface); }
+  .model-label { font-weight:650; color:var(--ink); }
+  #model-status { max-width:780px; margin:6px auto 0; font-size:13px; color:var(--muted); }
+  #model-admin .card { width:min(620px,100%); max-height:90dvh; overflow:auto; }
+  #source-list { display:grid; gap:8px; margin:12px 0; }
+  .source-item { display:flex; align-items:center; flex-wrap:wrap; gap:8px; border:1px solid var(--line); padding:9px; border-radius:10px; }
+  .source-item span { flex:1 1 160px; overflow-wrap:anywhere; }
+  @media(max-width:580px) { .composer-foot { flex-wrap:wrap; } .composer-foot .spacer, #hint { display:none; } #model { flex:1; width:auto; } .bar .badge { max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }
 </style>
 </head>
 <body>
-<div id="bg"></div>
 
 <header class="bar">
   <button class="ghost" id="menu" style="display:none">☰</button>
   <h1>AI 对话</h1>
   <span class="badge" id="who">未登录</span>
   <span class="spacer"></span>
+  <button class="ghost" id="manage-models" hidden>管理模型</button>
   <a class="ghost" href="/">回首页</a>
   <button class="ghost" id="theme" title="切换明暗">☾</button>
 </header>
@@ -227,11 +240,9 @@
       <div class="composer-foot">
         <span id="hint">未登录时不会发送</span>
         <span class="spacer"></span>
-        <select id="provider" title="模型来源：默认走小站配置的接口，GitHub 走免费模型">
-          <option value="">默认</option>
-          <option value="github">GitHub 免费</option>
-        </select>
-        <input id="model" placeholder="模型（留空自动）" autocomplete="off">
+        <label class="model-label" for="model">模型</label>
+        <select id="model" disabled><option value="">正在加载…</option></select>
+        <button type="button" class="ghost" id="reload-models" title="刷新模型列表">刷新</button>
       </div>
     </form>
   </section>
@@ -251,6 +262,20 @@
   </form>
 </div>
 
+<div id="model-admin" class="modal" hidden>
+  <section class="card" role="dialog" aria-modal="true" aria-labelledby="models-title">
+    <h2 id="models-title">共享模型管理</h2>
+    <p class="sub">每个来源绑定一个密钥。保存时读取模型目录，所有已登录用户可选；密钥只在服务器使用。</p>
+    <form id="source-form">
+      <label>来源名称<input name="label" required maxlength="60" placeholder="例如：我的模型服务"></label>
+      <label>OpenAI 兼容接口根地址<input name="base" type="url" required maxlength="500" placeholder="https://example.com/v1"></label>
+      <label>API 密钥<input name="key" type="password" required maxlength="4096" autocomplete="new-password"></label>
+      <div class="row"><button type="button" id="close-models">关闭</button><button class="primary" type="submit">验证并添加</button></div>
+    </form>
+    <p id="admin-status" role="status"></p>
+    <div id="source-list"></div>
+  </section>
+</div>
 <div id="toast" hidden></div>
 
 <script src="assets/ai-access.js"></script>
@@ -265,7 +290,7 @@
   var scroll = $("#chat-scroll");
   var threadsEl = $("#threads");
   var modelEl = $("#model");
-  var providerEl = $("#provider");
+  var choices = new Map();
 
   var STORE_THREADS = "ai_threads_v1";
   var STORE_THEME = "ui_prefs_v1";
@@ -482,6 +507,7 @@
   /* ---------- 发送 ---------- */
   function setBusy(value) {
     busy = value;
+    sendBtn.disabled = !value && (!token || !choices.has(modelEl.value));
     sendBtn.textContent = value ? "停止" : "发送";
     sendBtn.classList.toggle("stop", value);
     $("#hint").textContent = value ? "正在回答…" : (token ? "Enter 发送 · Shift+Enter 换行" : "未登录时不会发送");
@@ -496,6 +522,7 @@
     text = String(text || "").trim();
     if (!text || busy) return;
     if (!token) { showLogin("先登录才能对话"); return; }
+    if (!choices.has(modelEl.value)) { toast("请先选择模型"); return; }
     var t = ensureThread();
     if (!t.messages.length) { t.title = titleFrom(text); }
     t.at = Date.now();
@@ -536,16 +563,12 @@
     setBusy(true);
     var answer = "";
     ctrl = new AbortController();
-    var config = { fast: true };
-    if (providerEl.value) config.provider = providerEl.value;
-    var model = modelEl.value.trim();
-    if (model) config.model = model;
+    var choice = choices.get(modelEl.value);
+    var body = JSON.stringify({ messages: historyOf(t), source: choice.source, model: choice.model });
 
-    var body = JSON.stringify({ messages: historyOf(t), config: config });
-
-    SiteAI.fetch("/api/chat", {
+    fetch("/api/chat?shared=1", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: body,
       signal: ctrl.signal
     }).then(function (response) {
@@ -615,7 +638,7 @@
   }
 
   function regenerate() {
-    if (busy) return;
+    if (busy || !token || !choices.has(modelEl.value)) { if (!busy) toast("请先选择模型"); return; }
     var t = currentThread();
     if (!t || !t.messages.length) return;
     while (t.messages.length && t.messages[t.messages.length - 1].role === "assistant") t.messages.pop();
@@ -709,6 +732,7 @@
         me = data;
         $("#who").textContent = data.user + (data.admin ? " · 管理员" : "");
         $("#login").hidden = true;
+        loadModels();
       })
       .catch(function () {
         token = "";
@@ -743,24 +767,96 @@
   }
 
   /* ---------- 启动 ---------- */
-  function modelKey() { return "ai_model_pref:" + (providerEl.value || "default"); }
-  function loadModelPref() {
-    var saved = null, legacy = "";
-    try { saved = localStorage.getItem(modelKey()); legacy = localStorage.getItem("ai_model_pref") || ""; } catch (e) {}
-    if (saved !== null) modelEl.value = saved;
-    else modelEl.value = providerEl.value ? "" : legacy;
-    modelEl.placeholder = providerEl.value === "github"
-      ? "openai/gpt-4o-mini（留空即默认）"
-      : "模型（留空自动）";
+  var catalogURL = "/api/chat?catalog=1";
+  async function catalogRequest(data) {
+    var headers = { Authorization: "Bearer " + token };
+    var options = { headers: headers, cache: "no-store" };
+    if (data) { headers["Content-Type"] = "application/json"; options.method = "POST"; options.body = JSON.stringify(data); }
+    var response = await fetch(catalogURL, options);
+    var result = await response.json();
+    if (!response.ok) throw new Error(result.error || "模型服务暂时不可用");
+    return result;
   }
-  try { providerEl.value = localStorage.getItem("ai_provider_pref") || ""; } catch (e) {}
-  loadModelPref();
-  providerEl.addEventListener("change", function () {
-    try { localStorage.setItem("ai_provider_pref", providerEl.value); } catch (e) {}
-    loadModelPref();
-  });
+  var catalogRun = 0;
+  async function loadModels() {
+    var run = ++catalogRun;
+    var pref = modelEl.value;
+    try { pref = pref || localStorage.getItem("ai_shared_model_v1") || ""; } catch (_) {}
+    choices.clear();
+    modelEl.replaceChildren(new Option("正在加载…", ""));
+    modelEl.disabled = true;
+    $("#manage-models").hidden = true;
+    setBusy(busy);
+    try {
+      var result = await catalogRequest();
+      if (run !== catalogRun) return;
+      $("#manage-models").hidden = !result.owner;
+      modelEl.replaceChildren(new Option(result.sources.length ? "请选择模型" : "暂无共享模型，请联系管理员", ""));
+      var sourceList = $("#source-list");
+      sourceList.replaceChildren();
+      result.sources.forEach(function (source) {
+        var group = document.createElement("optgroup");
+        group.label = source.label;
+        source.models.forEach(function (model) {
+          var key = JSON.stringify([source.id, model]);
+          choices.set(key, { source: source.id, model: model });
+          group.append(new Option(model, key));
+        });
+        modelEl.append(group);
+        if (!result.owner) return;
+        var row = document.createElement("div");
+        row.className = "source-item";
+        var label = document.createElement("span");
+        label.textContent = source.label + " · " + source.models.length + " 个模型";
+        label.title = source.base || "";
+        row.append(label);
+        [["refresh", "同步模型"], ["remove", "移除来源"]].forEach(function (pair) {
+          var button = document.createElement("button");
+          button.className = "ghost";
+          button.textContent = pair[1];
+          button.onclick = function () {
+            if (pair[0] === "remove" && !confirm("移除后所有用户将无法使用这个来源，继续？")) return;
+            saveSource({ action: pair[0], id: source.id });
+          };
+          row.append(button);
+        });
+        sourceList.append(row);
+      });
+      if (choices.has(pref)) modelEl.value = pref;
+      modelEl.disabled = !choices.size;
+    } catch (_) {
+      if (run !== catalogRun) return;
+      modelEl.replaceChildren(new Option("模型加载失败，点刷新重试", ""));
+    }
+    setBusy(busy);
+  }
+  var savingSource = false;
+  async function saveSource(data) {
+    if (savingSource) return;
+    savingSource = true;
+    var status = $("#admin-status");
+    status.textContent = "处理中…";
+    try {
+      await catalogRequest(data);
+      if (data.action === "add") $("#source-form").reset();
+      status.textContent = "配置已更新。";
+      await loadModels();
+    } catch (error) { status.textContent = error.message; }
+    finally { savingSource = false; }
+  }
+  $("#source-form").onsubmit = function (event) {
+    event.preventDefault();
+    var fields = new FormData(event.currentTarget);
+    saveSource({ action: "add", label: fields.get("label"), base: fields.get("base"), key: fields.get("key") });
+  };
+  $("#manage-models").onclick = function () { $("#model-admin").hidden = false; $("#close-models").focus(); };
+  function closeModels() { $("#model-admin").hidden = true; $("#source-form").reset(); $("#manage-models").focus(); }
+  $("#close-models").onclick = closeModels;
+  $("#model-admin").addEventListener("keydown", function (event) { if (event.key === "Escape") closeModels(); });
+  $("#reload-models").onclick = function () { if (token) loadModels(); };
   modelEl.addEventListener("change", function () {
-    try { localStorage.setItem(modelKey(), modelEl.value.trim()); } catch (e) {}
+    try { localStorage.setItem("ai_shared_model_v1", modelEl.value); } catch (_) {}
+    setBusy(busy);
   });
 
   loadThreads();
@@ -769,15 +865,7 @@
   renderMessages();
   loadSession().then(function () { if (!currentThread()) newThread(); });
 
-  /* 独立 Open WebUI 在线时，整页交给它；休眠时留在站内页，别把人扔给一个 502 */
-  fetch("/api/wake", { cache: "no-store", headers: { Accept: "application/json" } })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (data) {
-      if (!data || !data.url) return;
-      if (data.state === "running" || data.state === "unknown") { location.replace(data.url); return; }
-      toast("Open WebUI 正在休眠，从导航的「AI 对话」进去可以叫醒它");
-    })
-    .catch(function () {});
+  // 站内 AI 对话独立运行；不自动跳转到外部工作台。
 })();
 </script>
 </body>

@@ -16,6 +16,7 @@ import { identity } from "../memory-box/lib/auth.js";
 import { getSecret } from "../memory-box/lib/secrets.js";
 import { select } from "../memory-box/lib/supa.js";
 import { handleTts } from "../lib/tts.js";
+import { sharedCatalog, sharedModel } from "./_lib/shared-models.js";
 
 /**
  * 用户在「个人界面」保存的 AI 密钥 / 模型：服务端注入，密钥永不出服务器。
@@ -98,6 +99,16 @@ export default async function handler(req, res) {
   // /api/tts 通过 vercel.json 重写到这里（Hobby 计划函数数量已满，无法单独建函数）
   if (/[?&]tts=1(&|$)/.test(req.url || "")) return handleTts(req, res);
 
+  const mode = new URL(req.url || "/", "https://local.invalid").searchParams;
+  if (mode.get("catalog") === "1") return sharedCatalog(req, res);
+  if (mode.get("shared") === "1") {
+    const access = await prepareAccess(req, res, { chat: true, resolveShared: sharedModel });
+    if (!access) return;
+    const { requested, apiKey, baseURL, messages } = access;
+    const result = await tryStream(requested, apiKey, baseURL, messages, res, false, Date.now() + TOTAL_MAX);
+    if (!result.ok) res.status(result.status === 429 ? 429 : 502).json({ error: result.status === 429 ? "该模型已达到额度或频率上限。" : "所选模型无法完成对话，请切换模型或联系管理员。" });
+    return;
+  }
   await injectSavedKey(req);
   const access = await prepareAccess(req, res, { chat: true });
   if (!access) return;

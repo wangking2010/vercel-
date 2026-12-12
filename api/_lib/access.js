@@ -114,7 +114,7 @@ export async function aiFetch(input, init = {}) {
   return fetch(url.href, { ...init, redirect: "error" });
 }
 
-export async function prepareAccess(req, res, { chat = false } = {}) {
+export async function prepareAccess(req, res, { chat = false, resolveShared } = {}) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -122,8 +122,13 @@ export async function prepareAccess(req, res, { chat = false } = {}) {
     return null;
   }
   try {
-    await authorize(req);
+    const user = await authorize(req);
     const body = readBody(req);
+    if (resolveShared) {
+      const messages = validateMessages(body.messages);
+      const shared = await resolveShared(user, body.source, body.model);
+      return { ...shared, messages, fast: false, provider: "" };
+    }
     const cfg = body.config === undefined ? {} : body.config;
     if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) fail(400, "config 必须是对象。");
     for (const [field, max] of [["api_key", 4096], ["base_url", 2048], ["model", 200], ["provider", 32]]) {
@@ -145,7 +150,8 @@ export async function prepareAccess(req, res, { chat = false } = {}) {
     await validateDestination(parseURL(base));
     return { apiKey, baseURL: base, provider, requested: (cfg.model || (provider === "github" ? "" : process.env.AI_MODEL) || "").replace(/^models\//, ""), fast: cfg.fast !== false, messages };
   } catch (error) {
-    res.status(error.status || 500).json({ ok: false, error: error.status ? error.message : "AI 安全配置检查失败。" });
+    const status = error.detail ? 500 : (error.status || 500);
+    res.status(status).json({ ok: false, error: status < 500 ? error.message : "AI 配置服务暂时不可用。" });
     return null;
   }
 }

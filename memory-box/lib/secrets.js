@@ -40,7 +40,7 @@ function activeSource() {
   return null;
 }
 
-function encrypt(plain) {
+export function encrypt(plain) {
   const source = activeSource();
   if (!source) throw new Error("缺少可用的加密材料，请配置 MB_SECRET_KEY");
   const key = materialFor(source);
@@ -55,7 +55,7 @@ function encrypt(plain) {
   ].join(".");
 }
 
-function decrypt(payload) {
+export function decrypt(payload) {
   const [version, iv, tag, data] = String(payload).split(".");
   if (!version || !iv || !tag || !data) throw new Error("密文格式无效");
 
