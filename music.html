@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音乐律动 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<style>
+.rhythm { max-width: 960px; margin: 0 auto; padding: 44px 20px; }
+.rhythm h1 { font-size: clamp(2rem, 6vw, 3.6rem); margin: .2em 0; }
+.rhythm p { color: var(--muted); }
+.rhythm canvas { display: block; width: 100%; height: clamp(230px, 52vh, 480px); background: #080c20; border-radius: 20px; margin: 24px 0 16px; }
+.rhythm-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.rhythm-controls audio, .rhythm-controls input { max-width: 100%; }
+.rhythm-controls audio { display: block; min-width: min(280px, 100%); margin-top: 12px; }
+</style>
+</head>
+<body>
+<nav class="glass"><div class="logo">※ <b>椋羽</b></div><div class="menu"><a href="index.html">首页</a><a href="music.html" aria-current="page">音乐律动</a></div><div class="right"><button class="icon-btn" type="button" data-theme-toggle aria-label="切换主题">主题</button></div></nav>
+<main class="rhythm">
+<header><p>椋羽 · 听觉实验室</p><h1>音乐律动</h1><p>选一首歌，让低音推开涟漪，让星尘随旋律漂游。</p></header>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="rhythm-controls">
+<button type="button" id="demo">播放内置节拍</button>
+<label>选择本地音频 <input id="track" type="file" accept="audio/*"></label>
+<label>场景 <select id="scene"><option value="stars">星火</option><option value="ripples">涟漪</option></select></label>
+<label><input type="checkbox" id="motion"> 减少动效</label>
+</div>
+<audio id="player" controls preload="none" hidden></audio>
+<p id="status" role="status">音频只在你的浏览器里处理，不会上传。</p>
+</main>
+<script src="assets/theme.js"></script>
+<script src="assets/nav.js" defer></script>
+<script src="assets/music.js" defer></script>
+</body>
+</html>

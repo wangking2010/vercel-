@@ -19,6 +19,7 @@
     { href: "chatroom.html", label: "聊天室", re: /^\/chatroom(\.html)?$/, g: 1 },
     { href: "welcome.html?links=1", label: "友情链接", re: /^\/welcome\.html$/, g: 1 },
     { href: "games.html", label: "小游戏", re: /^\/games\.html$/, g: 2 },
+    { href: "music.html", label: "音乐律动", re: /^\/music\.html$/, g: 2 },
     { href: "memory/", label: "记忆宝", re: /^\/memory(\/|$)/, g: 2 },
     { href: "wiki", label: "维基阅读", re: /^\/wiki/, g: 2 }
   ];
