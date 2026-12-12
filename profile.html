@@ -139,11 +139,24 @@ function fmt(n) {
   return v.toFixed(i ? 1 : 0) + " " + units[i];
 }
 
+const usagePanel = document.getElementById("usage-panel");
+function showUsageError(message) {
+  usagePanel.textContent = message;
+  const retry = document.createElement("button");
+  retry.className = "btn-line";
+  retry.style.marginLeft = "10px";
+  retry.textContent = "重试";
+  retry.onclick = () => location.reload();
+  usagePanel.appendChild(retry);
+}
+
 MB.requireAuth().then(session => {
+  if (!session) return; // requireAuth 已跳转到登录页
   document.getElementById("btn-logout").onclick = MB.logout;
-  // 身份卡与头像
+  // /session 返回 user；登录响应才使用 name。
+  const name = session.user;
   const avatarEl = document.getElementById("avatar");
-  const initial = session.name.slice(0, 1).toUpperCase();
+  const initial = name.slice(0, 1).toUpperCase();
   function applyAvatar(value) {
     const v = String(value || "").trim();
     avatarEl.textContent = "";
@@ -163,7 +176,7 @@ MB.requireAuth().then(session => {
     document.getElementById("avatar-input").value = url;
     applyAvatar(url);
   }).catch(() => {});
-  document.getElementById("id-name").textContent = session.name + (session.admin ? "（管理员）" : "");
+  document.getElementById("id-name").textContent = name + (session.admin ? "（管理员）" : "");
   document.getElementById("id-meta").textContent =
     (session.realName ? "真实姓名：" + session.realName + " · " : "") +
     "性别：" + (session.gender || "保密") +
@@ -176,32 +189,16 @@ MB.requireAuth().then(session => {
     document.getElementById("id-meta").after(link);
   }
 
-  // 空间占用（后端超时会降级；这里再加一层前端超时，避免永远停在「正在读取…」）
-  const usagePanel = document.getElementById("usage-panel");
-  let usageDone = false;
-  const usageTimer = setTimeout(() => {
-    if (usageDone) return;
-    usageDone = true;
-    usagePanel.textContent = "";
-    const tip = document.createElement("span");
-    tip.textContent = "空间统计响应较慢，已停止等待。";
-    const retry = document.createElement("button");
-    retry.className = "btn-line";
-    retry.style.marginLeft = "10px";
-    retry.textContent = "重新加载";
-    retry.onclick = () => location.reload();
-    usagePanel.append(tip, retry);
-  }, 10000);
-  MB.api("/usage/me").then(usage => {
-    if (usageDone) return;
-    usageDone = true; clearTimeout(usageTimer);
+  // 空间统计独立加载；请求超时或失败时都可重试。
+  const signal = AbortSignal.timeout(10000);
+  MB.api("/usage/me", { signal }).then(usage => {
     const panel = usagePanel;
     if (usage.degraded) {
-      panel.textContent = "空间统计暂时不可用，稍后刷新重试即可。";
+      showUsageError("空间统计暂时不可用。");
       return;
     }
     const items = [
-      { label: "个人空间 /users/" + session.name, used: usage.user.used, quota: usage.user.quota },
+      { label: "个人空间 /users/" + name, used: usage.user.used, quota: usage.user.quota },
       { label: "公共空间 /shared", used: usage.shared.used, quota: usage.shared.quota }
     ];
     panel.innerHTML = "";
@@ -224,9 +221,7 @@ MB.requireAuth().then(session => {
       panel.appendChild(note);
     }
   }).catch(error => {
-    if (usageDone) return;
-    usageDone = true; clearTimeout(usageTimer);
-    usagePanel.textContent = "用量读取失败：" + error.message;
+    showUsageError(error.name === "TimeoutError" ? "空间统计超时。" : "空间统计读取失败。");
   });
 
   // 签名与头像
