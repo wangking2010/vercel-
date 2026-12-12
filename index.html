@@ -168,9 +168,6 @@
   <div class="logo">※ <b>椋羽</b></div>
   <div class="menu">
     <a href="#about">关于</a>
-    <a href="#notes">笔记</a>
-    <a href="#guestbook">留言</a>
-    <a href="#contact">联系</a>
     <i class="nav-sep"></i>
     <a href="/openwebui">AI 对话</a>
     <a href="image.html">图片工作室</a>
@@ -178,7 +175,6 @@
     <i class="nav-sep"></i>
     <a href="games.html">小游戏</a>
     <a href="memory/">记忆宝</a>
-    <a href="words/">忆溯背单词</a>
     <a href="wiki">维基阅读</a>
   </div>
   <div class="right">
@@ -197,7 +193,6 @@
     <div class="typing"><span id="typed"></span><span class="cursor"></span></div>
     <div class="actions">
       <a class="btn-solid" href="/openwebui">和 AI 聊两句</a>
-      <a class="btn-ghost" href="#notes">看看我的笔记</a>
     </div>
   </header>
 
@@ -230,7 +225,6 @@
     <div class="panel reveal">
       <div class="about-body" id="t-about"></div>
       <div class="facts">
-        <div class="fact"><div class="n" id="f-notes">0</div><div class="t">篇笔记</div></div>
         <div class="fact"><div class="n" id="f-games">35</div><div class="t">个游戏</div></div>
         <div class="fact"><div class="n" id="f-user">未登录</div><div class="t">当前身份</div></div>
       </div>
@@ -245,41 +239,6 @@
     <div class="card-grid reveal" id="featured"></div>
   </section>
 
-  <section id="notes">
-    <div class="sec-head reveal"><span class="num">03</span><h2>学习笔记</h2><span class="rule"></span></div>
-    <div class="panel reveal">
-      <div class="notes" id="note-list"></div>
-      <div class="notes-empty" id="note-empty">
-        还没有站内学习笔记。Open WebUI 的对话记录不会自动同步到这里。
-      </div>
-    </div>
-  </section>
-
-  <section id="guestbook">
-    <div class="sec-head reveal"><span class="num">04</span><h2>给 wq 留言</h2><span class="rule"></span></div>
-    <div class="panel reveal">
-      <div class="sub" style="color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.9">
-        登录后可以留言，内容会永久保存，所有人都能看到。
-      </div>
-      <textarea id="gb-input" placeholder="说点什么…（登录后才能发送）" style="width:100%;min-height:88px;padding:10px 12px;border-radius:var(--radius-md);border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:14.5px;line-height:1.8;outline:none;resize:vertical"></textarea>
-      <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
-        <button class="btn-solid" id="gb-send" style="border:none;cursor:pointer">发送留言</button>
-        <span id="gb-hint" style="color:var(--muted);font-size:13px"></span>
-      </div>
-      <div id="gb-list" style="margin-top:22px"></div>
-    </div>
-  </section>
-
-  <section id="contact">
-    <div class="sec-head reveal"><span class="num">05</span><h2>联系我</h2><span class="rule"></span></div>
-    <div class="panel reveal">
-      <ul class="contact">
-        <li><a id="c-email" href="#">✉&nbsp; 邮箱</a></li>
-        <li><a id="c-github" href="#" target="_blank" rel="noopener noreferrer">⌨&nbsp; GitHub</a></li>
-        <li><a id="c-forum" href="#" target="_blank" rel="noopener noreferrer">※&nbsp; 我的论坛</a></li>
-      </ul>
-    </div>
-  </section>
 </main>
 
 <footer>用 <span class="heart">♥</span> 和一点强迫症做成 · 托管于 Vercel</footer>
@@ -546,18 +505,6 @@ function renderText() {
     box.appendChild(el);
   });
 
-  const mail = document.getElementById("c-email");
-  mail.textContent = "✉  邮箱：" + (TEXT.email || "");
-  mail.href = "mailto:" + (TEXT.email || "");
-
-  const gh = document.getElementById("c-github");
-  gh.textContent = "⌨  GitHub：" + (TEXT.github || "").replace(/^https?:\/\//, "");
-  gh.href = TEXT.github || "#";
-
-  const fm = document.getElementById("c-forum");
-  fm.textContent = "※  我的论坛：" + (TEXT.forum || "").replace(/^https?:\/\//, "");
-  fm.href = TEXT.forum || "#";
-
   startTyping();
 }
 renderText();
@@ -599,6 +546,7 @@ async function renderNotes() {
   const list = document.getElementById("note-list");
   const empty = document.getElementById("note-empty");
   const counter = document.getElementById("f-notes");
+  if (!list || !empty || !counter) return;
   list.innerHTML = "";
 
   // 未配置云端 → 用本机旧数据
@@ -693,12 +641,14 @@ function renderAuth() {
     btn.textContent = me.username + " · 退出";
     edit.style.display = (me.role === "admin") ? "inline-block" : "none";
     badge.textContent = me.username + (me.role === "admin" ? "（主用户）" : "");
-    document.getElementById("gb-hint").textContent = "以 " + me.username + " 的身份留言";
+    const hint = document.getElementById("gb-hint");
+    if (hint) hint.textContent = "以 " + me.username + " 的身份留言";
   } else {
     btn.textContent = "登录";
     edit.style.display = "none";
     badge.textContent = "未登录";
-    document.getElementById("gb-hint").textContent = "登录后才能留言";
+    const hint = document.getElementById("gb-hint");
+    if (hint) hint.textContent = "登录后才能留言";
   }
 }
 
@@ -788,6 +738,7 @@ document.getElementById("login-pw").addEventListener("keydown", e => {
 /* ================= 留言板 ================= */
 async function renderGuestbook() {
   const box = document.getElementById("gb-list");
+  if (!box) return;
   if (!(window.Cloud && Cloud.enabled)) {
     box.innerHTML = '<div class="gb-empty">云端还没配置，留言功能暂不可用。</div>';
     return;
@@ -839,7 +790,8 @@ async function renderGuestbook() {
   });
 }
 
-document.getElementById("gb-send").onclick = async () => {
+const guestbookSend = document.getElementById("gb-send");
+if (guestbookSend) guestbookSend.onclick = async () => {
   const ta = document.getElementById("gb-input");
   const v = ta.value.trim();
   if (!v) return;

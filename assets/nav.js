@@ -13,9 +13,6 @@
   // groups: 0 站内 / 1 工具 / 2 玩；组间由 build() 插入 1px 竖线
   var LINKS = [
     { href: "index.html", label: "首页", re: /^\/(index\.html)?$/, g: 0 },
-    { href: "index.html#notes", label: "笔记", re: /^\/(index\.html)?#notes$/, g: 0 },
-    { href: "index.html#guestbook", label: "留言", re: /^\/(index\.html)?#guestbook$/, g: 0 },
-    { href: "index.html#contact", label: "联系", re: /^\/(index\.html)?#contact$/, g: 0 },
     { href: "profile.html", label: "我的", re: /^\/profile\.html$/, g: 0 },
     { href: "/openwebui", label: "AI 对话", re: /^\/(openwebui|ai\.html)/, g: 1 },
     { href: "image.html", label: "图片工作室", re: /^\/image\.html$/, g: 1 },
@@ -23,7 +20,6 @@
     { href: "welcome.html?links=1", label: "友情链接", re: /^\/welcome\.html$/, g: 1 },
     { href: "games.html", label: "小游戏", re: /^\/games\.html$/, g: 2 },
     { href: "memory/", label: "记忆宝", re: /^\/memory(\/|$)/, g: 2 },
-    { href: "words/", label: "忆溯背词", re: /^\/words(\/|$)/, g: 2 },
     { href: "wiki", label: "维基阅读", re: /^\/wiki/, g: 2 }
   ];
 
