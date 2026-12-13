@@ -8,28 +8,32 @@
 <script src="assets/mb-auth.js"></script>
 <script src="assets/guard.js"></script>
 <style>
-.rhythm { max-width: 960px; margin: 0 auto; padding: 44px 20px; }
-.rhythm h1 { font-size: clamp(2rem, 6vw, 3.6rem); margin: .2em 0; }
-.rhythm p { color: var(--muted); }
-.rhythm canvas { display: block; width: 100%; height: clamp(230px, 52vh, 480px); background: #080c20; border-radius: 20px; margin: 24px 0 16px; }
-.rhythm-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-.rhythm-controls audio, .rhythm-controls input { max-width: 100%; }
-.rhythm-controls audio { display: block; min-width: min(280px, 100%); margin-top: 12px; }
+body{margin:0;background:var(--bg,#080b14);color:var(--text,#f5f6fb);font-family:system-ui,sans-serif}
+.rhythm{width:min(1360px,94%);margin:0 auto;padding:28px 0 40px;box-sizing:border-box}
+.rhythm *{box-sizing:border-box}.rhythm [hidden]{display:none!important}
+#theatre{position:relative;isolation:isolate;background:#060912;color:#eef6ff;border-radius:24px;overflow:hidden;border:1px solid #8299ba30}
+#stage{width:100%;height:clamp(400px,67svh,850px);display:block}
+#theatre:fullscreen{border:0;border-radius:0}#theatre:fullscreen #stage{height:100vh}
+.rh-head,.rh-foot{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:clamp(16px,3vw,40px);gap:12px}
+.rh-head{top:0;align-items:flex-start;background:linear-gradient(#06091299,transparent)}.rh-foot{bottom:0;background:linear-gradient(transparent,#060912d9)}
+.rhythm h1{font:normal clamp(22px,3vw,36px) serif;letter-spacing:.15em;margin:6px 0;color:#fff}.rhythm small{font:10px monospace;letter-spacing:.24em;color:#acd2d9}
+.rhythm button,.rhythm select,.pick{font:14px system-ui;color:#eef6ff;background:#101828bb;border:1px solid #ebf4ff38;cursor:pointer;border-radius:30px;padding:11px 19px;white-space:nowrap;box-shadow:none;letter-spacing:.04em}
+.rhythm button:hover,.pick:hover,.rhythm select:hover{border-color:#acede2}.rhythm #demo{background:#ccf6ea;color:#112c32;border-color:transparent}.pick{position:relative;overflow:hidden}.pick input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.pick:focus-within{outline:2px solid white}
+.rh-group,.deck{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.deck{padding:18px 4px;justify-content:space-between;font-size:13px}.deck label{display:flex;align-items:center;gap:7px;white-space:nowrap}.deck input{accent-color:#68bbac;width:94px}.deck #motion{width:auto}#status{margin:0;overflow-wrap:anywhere;opacity:.8}#player{width:100%;height:42px;color-scheme:dark}#theatre:fullscreen #player{position:absolute;bottom:0;left:0}#theatre:fullscreen:has(audio:not([hidden])) .rh-foot{bottom:40px}
+@media(max-width:600px){.rhythm{width:96%;padding-top:14px}.rhythm button,.rhythm select,.pick{padding:10px 12px;font-size:13px}.rh-foot{flex-wrap:wrap;gap:8px}.rhythm small{font-size:9px}.rh-group{gap:6px}#stage{height:65svh;min-height:390px}.deck{gap:17px}}
 </style>
 </head>
 <body>
 <nav class="glass"><div class="logo">※ <b>椋羽</b></div><div class="menu"><a href="index.html">首页</a><a href="music.html" aria-current="page">音乐律动</a></div><div class="right"><button class="icon-btn" type="button" data-theme-toggle aria-label="切换主题">主题</button></div></nav>
 <main class="rhythm">
-<header><p>椋羽 · 听觉实验室</p><h1>音乐律动</h1><p>选一首歌，让低音推开涟漪，让星尘随旋律漂游。</p></header>
+<section id="theatre">
 <canvas id="stage" aria-hidden="true"></canvas>
-<div class="rhythm-controls">
-<button type="button" id="demo">播放内置节拍</button>
-<label>选择本地音频 <input id="track" type="file" accept="audio/*"></label>
-<label>场景 <select id="scene"><option value="stars">星火</option><option value="ripples">涟漪</option></select></label>
-<label><input type="checkbox" id="motion"> 减少动效</label>
-</div>
+<header class="rh-head"><div><small>LIANGYU / SOUND ART</small><h1>音乐律动</h1></div><button id="full" type="button">全屏 ↗</button></header>
+<div class="rh-foot"><div class="rh-group"><button type="button" id="demo">▷ 试听《潮汐》</button><label class="pick">＋ 本地音乐<input id="track" type="file" accept="audio/*"></label></div>
+<select id="scene" aria-label="场景"><option value="silk">01　流绡</option><option value="stars">02　星茧</option><option value="ripples">03　潮庭</option></select></div>
 <audio id="player" controls preload="none" hidden></audio>
-<p id="status" role="status">音频只在你的浏览器里处理，不会上传。</p>
+</section>
+<div class="deck"><p id="status" role="status">把一首歌拖进画面，音频仅在本机处理。</p><div class="rh-group"><label>动势 <input id="gain" type="range" min="0.3" max="1.7" step="0.05" value="1"></label><label><input type="checkbox" id="motion"> 减少动效</label></div></div>
 </main>
 <script src="assets/theme.js"></script>
 <script src="assets/nav.js" defer></script>
