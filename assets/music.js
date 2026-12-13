@@ -168,7 +168,9 @@
   }
   async function play(file,label) {
     player.pause(); if(url) URL.revokeObjectURL(url);
-    const next=url=URL.createObjectURL(file); player.src=next;player.hidden=false;
+    const next=url=URL.createObjectURL(file); player.src=next;
+    $('transport').hidden=false; $('t-title').textContent=label;
+    $('t-fill').style.width='0'; $('t-time').textContent='0:00';
     $('status').textContent='正在载入：'+label;reset();
     try {
       const Audio=window.AudioContext||window.webkitAudioContext;
@@ -183,10 +185,29 @@
       if(next===url) $('status').textContent=e.name==='NotAllowedError'?'请点播放器的播放键。':'无法读取音频，请试试 MP3 或 WAV。';
     }
   }
-  player.onplaying=()=>{playing=true;schedule();};
-  player.onplay=()=>audio?.resume();
-  for(const name of ['pause','waiting','ended','error']) player.addEventListener(name,()=>{playing=false;schedule();});
-  player.onseeking=reset;
+  const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+  const sync=()=>{$('toggle').textContent=player.paused?'▶':'❚❚';$('toggle').setAttribute('aria-label',player.paused?'播放':'暂停');};
+  player.onplaying=()=>{playing=true;sync();schedule();};
+  player.onplay=()=>{audio?.resume();sync();};
+  player.onpause=()=>{playing=false;sync();schedule();};
+  for(const name of ['waiting','ended','error']) player.addEventListener(name,()=>{playing=false;sync();schedule();});
+  player.onseeking=()=>{$('t-fill').style.width=(player.duration?player.currentTime/player.duration*100:0)+'%';reset();};
+  player.ontimeupdate=()=>{
+    if(!player.duration) return;
+    $('t-fill').style.width=(player.currentTime/player.duration*100)+'%';
+    $('t-time').textContent=fmt(player.currentTime);
+  };
+  function togglePlay() {
+    if(!player.src) return;
+    if(player.paused){ audio?.resume(); player.play().catch(()=>{}); } else player.pause();
+  }
+  $('toggle').onclick=togglePlay;
+  canvas.onclick=togglePlay;
+  $('t-track').onclick=e=>{
+    if(!player.duration) return;
+    const r=e.currentTarget.getBoundingClientRect();
+    player.currentTime=(e.clientX-r.left)/r.width*player.duration;
+  };
   $('demo').onclick=()=>play(demo(),'潮汐 · 内置试听');
   $('track').onchange=e=>{const file=e.target.files[0];if(file) play(file,file.name);e.target.value='';};
   theatre.ondragover=e=>e.preventDefault();
