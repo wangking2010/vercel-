@@ -239,9 +239,21 @@
     <div class="card-grid reveal" id="featured"></div>
   </section>
 
+  <section id="guestbook" aria-labelledby="guestbook-title">
+    <div class="sec-head"><h2 id="guestbook-title">给 wq 留言</h2><span class="rule"></span></div>
+    <div class="panel">
+      <p style="color:var(--muted);font-size:14px;margin-bottom:14px">登录后可以留言，留言对所有访客可见。</p>
+      <textarea id="gb-input" aria-label="给 wq 的留言" placeholder="说点什么…（登录后才能发送）" style="width:100%;min-height:88px;padding:10px 12px;border-radius:var(--radius-md);border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;resize:vertical"></textarea>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px">
+        <button type="button" class="btn-solid" id="gb-send" style="border:none;cursor:pointer">发送留言</button>
+        <span id="gb-hint" role="status" style="color:var(--muted);font-size:13px"></span>
+      </div>
+      <div id="gb-list" style="margin-top:22px"></div>
+    </div>
+  </section>
 </main>
 
-<footer>用 <span class="heart">♥</span> 和一点强迫症做成 · 托管于 Vercel</footer>
+<footer>用 <span class="heart">♥</span> 和一点强迫症做成 · 托管于 Vercel · <a href="#guestbook">给 wq 留言</a></footer>
 
 <!-- 登录 / 注册 -->
 <div class="modal" id="login-mask">
