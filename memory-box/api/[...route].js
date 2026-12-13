@@ -127,6 +127,85 @@ async function flags() {
   };
 }
 
+/* ---------------- yjy币账本（签到 / 益智 / 建议） ---------------- */
+
+const CN_OFFSET = 8 * 60 * 60 * 1000;
+const cnDay = () => new Date(Date.now() + CN_OFFSET).toISOString().slice(0, 10);
+const dayBefore = day => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
+/** 按北京时间算 ISO 周，用于「每周一次建议奖励」 */
+function cnWeek(day) {
+  const d = new Date(`${day}T00:00:00Z`);
+  const mondayOffset = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - mondayOffset + 3); // 周四定年
+  const year = d.getUTCFullYear();
+  const firstThursday = new Date(Date.UTC(year, 0, 4));
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - ((firstThursday.getUTCDay() + 6) % 7) + 3);
+  const week = 1 + Math.round((d - firstThursday) / (7 * 86400000));
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/** 每天一道固定的小题：数列下一项。答案只留在服务端。 */
+function dailyPuzzle(day) {
+  const seed = parseInt(sha256(`puzzle:${day}`).slice(0, 8), 16) || 0;
+  const a = 2 + (seed % 9);
+  const delta = 2 + ((seed >> 3) % 7);
+  const type = seed % 4;
+  if (type === 0) {
+    return { title: "等差数列：下一项是多少？", seq: [a, a + delta, a + 2 * delta, a + 3 * delta], answer: a + 4 * delta };
+  }
+  if (type === 1) {
+    return { title: "等比翻倍：下一项是多少？", seq: [a, a * 2, a * 4, a * 8], answer: a * 16 };
+  }
+  if (type === 2) {
+    const x = a, y = a + delta;
+    return { title: "前两项相加得后一项：下一项是多少？", seq: [x, y, x + y, x + 2 * y], answer: 2 * x + 3 * y };
+  }
+  const n = 4 + ((seed >> 5) % 6);
+  return { title: "平方数列：下一项是多少？", seq: [n * n, (n + 1) ** 2, (n + 2) ** 2, (n + 3) ** 2], answer: (n + 4) ** 2 };
+}
+
+async function walletRow(id) {
+  const rows = await select("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}&select=*`);
+  if (rows?.[0]) return rows[0];
+  const fresh = {
+    name: id.profile,
+    balance: 5,
+    streak: 0,
+    last_day: "",
+    bonus_day: "",
+    suggestion_week: "",
+    updated_at: new Date().toISOString()
+  };
+  await insert("mb_wallet", fresh, { prefer: "resolution=merge-duplicates,return=minimal" });
+  return fresh;
+}
+
+function checkinPayload(id, wallet, extra = {}) {
+  const day = cnDay();
+  const { answer: _answer, ...puzzle } = dailyPuzzle(day);
+  return {
+    name: id.name,
+    coin: "yjy币",
+    balance: Number(wallet.balance) || 0,
+    streak: Number(wallet.streak) || 0,
+    lastDay: wallet.last_day || "",
+    checkedToday: wallet.last_day === day,
+    bonusDone: wallet.bonus_day === day,
+    puzzle,
+    canSuggest: wallet.suggestion_week !== cnWeek(day),
+    ...extra
+  };
+}
+
+async function walletLog(id, day, kind, reward) {
+  await insert("mb_checkin_log", { name: id.profile, day, kind, reward });
+}
+
 async function storageSummary(withCapacity) {
   const { readonly } = await flags();
   const summary = {
@@ -247,6 +326,95 @@ async function serveFile(req, res, url) {
   if (!upstream.body) return res.end();
   const { Readable } = await import("node:stream");
   // 等数据真正写完再返回，避免宿主把函数判为“已结束”而截断响应
+  await new Promise((resolve, reject) => {
+    res.on("finish", resolve);
+    res.on("error", reject);
+    Readable.fromWeb(upstream.body).pipe(res);
+  });
+  return undefined;
+}
+
+/* ---------------- 离线网页预览：/site/<令牌>/<路径> ----------------
+   记忆宝里的 .html 不走 /api/file，而是走这条“目录形态”的路径：
+   页面里写 ./style.css、../img/a.png 时，浏览器会拼成 /site/<令牌>/<原目录>/style.css，
+   还是落回这里，所以整站静态文件都能相对引用。
+   权限只认 10 分钟预览令牌，且文件必须落在令牌授权的目录里。 */
+
+const WEB_DOC = /^text\/html|^image\/svg\+xml/i;
+
+function siteMiss(res, message) {
+  const body = Buffer.from(
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>网页没有打开</title>' +
+    '<style>html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;' +
+    'background:#f6f3ea;color:#4a473f;font:16px/1.9 "KaiTi","Noto Serif SC",serif;padding:24px}' +
+    'div{max-width:30em}b{display:block;font-family:"SimHei",sans-serif;font-size:14px;' +
+    'letter-spacing:2px;color:#a3691c;margin-bottom:10px;font-weight:400}</style></head>' +
+    `<body><div><b>离线网页</b>${message}</div></body></html>`,
+    "utf8"
+  );
+  res.statusCode = 404;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Content-Length", String(body.length));
+  res.setHeader("Cache-Control", "no-store");
+  res.end(body);
+  return undefined;
+}
+
+export async function serveSiteFile(req, res, { token, p }) {
+  const grant = await auth.resolveGrant(token);
+  if (!grant) return siteMiss(res, "预览链接过期了（有效期 10 分钟）。回到记忆宝，再点一次这个网页就能打开。");
+
+  // p 已经由调用方解过一次码，这里不能再 decode，否则文件名里的 % 会二次解码出错
+  const asked = "/" + String(p || "").replace(/^\/+/, "");
+  if (!pathValid(asked)) return siteMiss(res, "文件名里有不支持的字符，先改成中英文字母、数字再试。");
+  if (!pathWithin(asked, grant.path)) return siteMiss(res, "这个文件不在本次授权的目录里，回到记忆宝重新打开。");
+
+  const ident = {
+    name: grant.profile ? grant.profile.replace(/-[0-9a-f]{8}$/, "") : "",
+    profile: grant.profile || "",
+    admin: !!grant.admin,
+    advanced: !!grant.advanced,
+    token: "",
+    grantPath: grant.path
+  };
+
+  let target = asked;
+  let row = await files.statRow(target);
+  if (row?.is_dir) {
+    target = joinPath(target, "index.html");
+    row = await files.statRow(target);
+  }
+  if (!row || row.is_dir) return siteMiss(res, "文件不见了，可能已经被移动或删除。");
+  if (!(await acl.accessFile(ident, target, ACTION.READ))) return siteMiss(res, "当前账号没有这个网页的读取权限。");
+
+  const size = Number(row.size) || 0;
+  const type = mime(target);
+  const headers = {
+    "Content-Type": /^(text\/|application\/(javascript|json)|image\/svg)/i.test(type) && !/charset=/i.test(type) ? `${type}; charset=utf-8` : type,
+    "Content-Length": String(size),
+    "Cache-Control": "private, max-age=60",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(nameOf(target))}`
+  };
+  // 只给网页文档加沙箱：就算有人把 /site/... 直接粘进地址栏单独打开，
+  // 它也是一个不透明源，读不到本站的 Cookie 与 localStorage。
+  if (WEB_DOC.test(type)) {
+    headers["Content-Security-Policy"] = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads";
+  }
+
+  if (req.method === "HEAD") {
+    res.statusCode = 200;
+    for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+    return res.end();
+  }
+
+  const upstream = await storageGet(row.path || target, undefined, row.storage);
+  if (!upstream.ok || !upstream.body) return siteMiss(res, "从存储读取失败，刷新一次再试。");
+  res.statusCode = 200;
+  for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+  const { Readable } = await import("node:stream");
   await new Promise((resolve, reject) => {
     res.on("finish", resolve);
     res.on("error", reject);
@@ -590,6 +758,11 @@ async function handleGet(req, res, url, route) {
     });
   }
 
+  if (route === "/api/checkin") {
+    if (!id) return fail(res, 401, "请先登录才能签到");
+    return json(res, checkinPayload(id, await walletRow(id)));
+  }
+
   if (route === "/api/users") {
     if (!id) return fail(res, 401, "请先登录");
     return json(res, { users: await auth.listPublic() });
@@ -766,6 +939,74 @@ async function handlePost(req, res, url, route) {
   const id = await auth.identity(req);
   const input = (await readJSON(req, 1024 * 1024)) || {};
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+
+  /* ---- yjy币：每日签到 ---- */
+  if (route === "/api/checkin") {
+    if (!id) return fail(res, 401, "请先登录才能签到");
+    const day = cnDay();
+    const wallet = await walletRow(id);
+    if (wallet.last_day === day) return json(res, checkinPayload(id, wallet, { already: true, reward: 0 }));
+
+    const streak = wallet.last_day === dayBefore(day) ? (Number(wallet.streak) || 0) + 1 : 1;
+    const reward = streak === 1 ? 1 : (streak % 5 === 0 ? 4 : 2);
+    await update("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}`, {
+      balance: (Number(wallet.balance) || 0) + reward,
+      streak,
+      last_day: day,
+      bonus_day: "",
+      updated_at: new Date().toISOString()
+    });
+    await walletLog(id, day, "checkin", reward);
+    return json(res, checkinPayload(id, {
+      ...wallet, balance: (Number(wallet.balance) || 0) + reward, streak, last_day: day, bonus_day: ""
+    }, { reward, streak }));
+  }
+
+  /* ---- yjy币：高级签到（答对今日小题 +2） ---- */
+  if (route === "/api/checkin/bonus") {
+    if (!id) return fail(res, 401, "请先登录");
+    const day = cnDay();
+    const wallet = await walletRow(id);
+    if (wallet.last_day !== day) return fail(res, 403, "今天还没有签到，先签一次吧");
+    if (wallet.bonus_day === day) return json(res, checkinPayload(id, wallet, { already: true, reward: 0 }));
+    const answer = Number(input.answer);
+    if (!Number.isFinite(answer)) return fail(res, 400, "请填一个数字");
+    if (answer !== dailyPuzzle(day).answer) return fail(res, 400, "差一点，再想想");
+
+    const reward = 2;
+    await update("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}`, {
+      balance: (Number(wallet.balance) || 0) + reward,
+      bonus_day: day,
+      updated_at: new Date().toISOString()
+    });
+    await walletLog(id, day, "bonus", reward);
+    return json(res, checkinPayload(id, {
+      ...wallet, balance: (Number(wallet.balance) || 0) + reward, bonus_day: day
+    }, { reward }));
+  }
+
+  /* ---- yjy币：给 wq 提建议（50 字以上，每周一次 +5） ---- */
+  if (route === "/api/checkin/suggestion") {
+    if (!id) return fail(res, 401, "请先登录");
+    const body = text(input, "text").trim();
+    if (body.length < 50) return fail(res, 400, "建议至少写 50 个字，现在只有 " + body.length + " 个");
+    const day = cnDay();
+    const week = cnWeek(day);
+    const wallet = await walletRow(id);
+    if (wallet.suggestion_week === week) return fail(res, 409, "这周的建议奖励已经领过了，下周再来");
+
+    const reward = 5;
+    await insert("mb_suggestions", { name: id.profile, who: id.name, text: body.slice(0, 4000), week, reward });
+    await update("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}`, {
+      balance: (Number(wallet.balance) || 0) + reward,
+      suggestion_week: week,
+      updated_at: new Date().toISOString()
+    });
+    await walletLog(id, day, "suggestion", reward);
+    return json(res, checkinPayload(id, {
+      ...wallet, balance: (Number(wallet.balance) || 0) + reward, suggestion_week: week
+    }, { reward }));
+  }
 
   if (route === "/api/login") {
     const session = await auth.login(text(input, "name"), text(input, "password"), ip, text(input, "device"));
@@ -1304,6 +1545,16 @@ export default async function handler(req, res) {
     if (route === "/api/sbsession") return await sbsession(req, res);
     await boot();
 
+    if (route === "/api/rawsite") {
+      // 备用入口：/api/mb/rawsite?grant=&p=（本地自测与 dev-server 走这条）
+      if (req.method === "GET" || req.method === "HEAD") {
+        return await serveSiteFile(req, res, {
+          token: url.searchParams.get("grant"),
+          p: url.searchParams.get("p")
+        });
+      }
+      return fail(res, 405, "不支持的请求方法");
+    }
     if (route === "/api/file") {
       if (req.method === "GET" || req.method === "HEAD") return await serveFile(req, res, url);
       if (req.method === "PUT") return await uploadFile(req, res, url);

@@ -31,6 +31,7 @@ if (FAKE) {
 }
 
 const { default: handler } = await import("../api/[...route].js");
+const { serveSiteFile } = await import("../api/[...route].js");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -74,6 +75,24 @@ async function serveStatic(req, res, pathname) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+
+  // /site/<令牌>/<路径>：线上由 vercel.json 重写到 /api/rawsite/:path*，
+  // 本地直接调同一个函数，保证验的就是线上那段代码
+  if (url.pathname.startsWith("/site/")) {
+    const rest = url.pathname.slice("/site/".length);
+    const cut = rest.indexOf("/");
+    const token = cut < 0 ? rest : rest.slice(0, cut);
+    const target = cut < 0 ? "" : decodeURIComponent(rest.slice(cut + 1));
+    try {
+      await serveSiteFile(req, res, { token: decodeURIComponent(token), p: target });
+    } catch (error) {
+      console.error(error);
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json" }).end('{"error":"服务器内部错误"}');
+      }
+    }
+    return;
+  }
 
   // /api/mb/* → 记忆宝；其余 /api/* 属于小站自己的函数，本地预览不模拟
   if (url.pathname === PREFIX || url.pathname.startsWith(PREFIX + "/")) {

@@ -6,6 +6,10 @@
   },
   "rewrites": [
     {
+      "source": "/site/:path*",
+      "destination": "/api/rawsite/:path*"
+    },
+    {
       "source": "/api/tts",
       "destination": "/api/chat?tts=1"
     },

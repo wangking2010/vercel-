@@ -205,3 +205,44 @@ create table if not exists mb_secrets (
 
 alter table mb_prefs   enable row level security;
 alter table mb_secrets enable row level security;
+
+-- ============================================================
+-- 17) 2026-12 yjy币签到系统（可玩原型）
+--     已经跑过旧版 schema 的项目，重跑本文件即可完成升级
+-- ============================================================
+
+-- 每个账号一个钱袋：初始 5 yjy币。last_day / bonus_day 用北京时间 YYYY-MM-DD
+create table if not exists mb_wallet (
+  name            text primary key,
+  balance         integer not null default 5,
+  streak          integer not null default 0,
+  last_day        text not null default '',
+  bonus_day       text not null default '',
+  suggestion_week text not null default '',
+  updated_at      timestamptz not null default now()
+);
+
+-- 收支流水：kind = checkin / bonus / suggestion
+create table if not exists mb_checkin_log (
+  id         bigint generated always as identity primary key,
+  name       text not null,
+  day        text not null,
+  kind       text not null,
+  reward     integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- 每周一次的建议（50 字以上 +5 yjy币）
+create table if not exists mb_suggestions (
+  id         bigint generated always as identity primary key,
+  name       text not null,
+  who        text not null default '',
+  text       text not null,
+  week       text not null,
+  reward     integer not null default 5,
+  created_at timestamptz not null default now()
+);
+
+alter table mb_wallet      enable row level security;
+alter table mb_checkin_log enable row level security;
+alter table mb_suggestions enable row level security;

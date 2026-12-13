@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>摸鱼小游戏 · 椋羽</title>
+<title>网站集成 · 椋羽</title>
 <link rel="stylesheet" href="assets/theme.css">
 <script src="assets/mb-auth.js"></script>
 <script src="assets/guard.js"></script>
@@ -23,7 +23,7 @@
   <div class="menu">
     <a href="index.html">首页</a>
     <a href="wiki">📚 维基阅读</a>
-    <a href="games.html" style="color:var(--accent)">小游戏</a>
+    <a href="games.html" style="color:var(--accent)">网站集成</a>
     <a href="memory/">记忆宝</a>
     <a href="index.html#notes">笔记</a>
     <a href="index.html#contact">联系</a>
@@ -36,10 +36,10 @@
 
 <main class="wrap">
   <header style="padding:46px 0 4px">
-    <div style="font-family:var(--font-ui);color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">DANGER · 摸鱼区</div>
-    <h1 style="font-family:var(--font-ui);letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">小游戏合集</h1>
+    <div style="font-family:var(--font-ui);color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">SITE DIRECTORY · 网站集成</div>
+    <h1 style="font-family:var(--font-ui);letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">网站集成</h1>
     <p style="color:var(--muted);font-size:15px;margin-top:10px;line-height:1.85">
-      从「洛谷用户主页链接详解」里整理出来的 <b id="game-count" style="color:var(--accent)">0</b> 个游戏与娱乐站，全部在新标签页打开。
+      从洛谷用户主页和日常收集里整理出来的 <b id="game-count" style="color:var(--accent)">0</b> 个网站与娱乐入口，全部在新标签页打开。
       分类只是大致归类，有的站点没那么好归类。
     </p>
   </header>
@@ -67,6 +67,7 @@
 const GAMES = [
   { cat: "本站自制", name: "人生重开模拟器", url: "pages/life-restart/view/index.html", desc: "抽天赋、分配属性、模拟一生 · 登录后成绩进全站排行榜", rank: true },
   { cat: "本站自制", name: "1% 造物主", url: "pages/creator/index.html", desc: "文字冒险：改写现实，一点一点夺取世界" },
+  { cat: "本站自制", name: "造物竞技场 · 试验版", url: "pages/arena/index.html", desc: "自由书写造物法则，挑战五位首领，由独立 AI 裁决因果冲突 · 本机档案" },
   { cat: "本站自制", name: "卡牌冒险者·续", url: "games/cav2/index.html", desc: "自托管 · 用小站账号登录，云存档跟着账户走" },
   { cat: "摸鱼小游戏", name: "扫雷", url: "https://www.minesweeper.cn/", desc: "经典扫雷，左键挖格右键插旗" },
   { cat: "摸鱼小游戏", name: "小游戏合集（hullqin）", url: "https://game.hullqin.cn/", desc: "几十个小游戏一站全有，还带 UNO" },
@@ -105,7 +106,23 @@ const GAMES = [
   { cat: "游戏资料与工具", name: "原神 HoneyHunter", url: "https://gensh.honeyhunterworld.com", desc: "角色、武器、圣遗物数据" },
   { cat: "游戏资料与工具", name: "星穹铁道 HoneyHunter", url: "https://starrail.honeyhunterworld.com", desc: "星铁数据站" },
   { cat: "游戏资料与工具", name: "绝区零 HoneyHunter", url: "https://zzz.honeyhunterworld.com", desc: "绝区零数据站" },
-  { cat: "游戏资料与工具", name: "冰与火之舞 ADOFAI", url: "https://indienova.com/corp/adofai", desc: "节奏游戏介绍与购买页" }
+  { cat: "游戏资料与工具", name: "冰与火之舞 ADOFAI", url: "https://indienova.com/corp/adofai", desc: "节奏游戏介绍与购买页" },
+
+  { cat: "洛谷与算法", name: "洛谷首页", url: "https://www.luogu.com.cn/", desc: "做题、比赛、讨论的主入口" },
+  { cat: "洛谷与算法", name: "洛谷题库", url: "https://www.luogu.com.cn/problem/list", desc: "按难度筛选题目" },
+  { cat: "洛谷与算法", name: "洛谷每日一题", url: "https://www.luogu.com.cn/daily", desc: "每天一道，保持手感" },
+  { cat: "洛谷与算法", name: "洛谷比赛", url: "https://www.luogu.com.cn/contest/list", desc: "每周联赛与模拟赛" },
+  { cat: "洛谷与算法", name: "洛谷题单", url: "https://www.luogu.com.cn/training/list", desc: "成体系的练习路线" },
+  { cat: "洛谷与算法", name: "洛谷题解", url: "https://www.luogu.com.cn/discuss", desc: "题解与讨论区" },
+  { cat: "洛谷与算法", name: "洛谷博客", url: "https://www.luogu.com.cn/blog", desc: "竞赛学习笔记" },
+  { cat: "洛谷与算法", name: "洛谷剪贴板", url: "https://www.luogu.com.cn/paste", desc: "临时存代码" },
+  { cat: "洛谷与算法", name: "洛谷讨论区", url: "https://www.luogu.com.cn/discuss", desc: "灌水与提问" },
+  { cat: "洛谷与算法", name: "OI Wiki", url: "https://oi-wiki.org/", desc: "算法竞赛百科" },
+  { cat: "洛谷与算法", name: "cppreference", url: "https://en.cppreference.com/w/cpp", desc: "C++ 标准库手册" },
+  { cat: "洛谷与算法", name: "AtCoder", url: "https://atcoder.jp/", desc: "日本算法竞赛平台" },
+  { cat: "洛谷与算法", name: "Codeforces", url: "https://codeforces.com/", desc: "全球算法竞赛平台" },
+  { cat: "洛谷与算法", name: "力扣", url: "https://leetcode.cn/", desc: "面试算法题" },
+  { cat: "洛谷与算法", name: "我的论坛", url: "https://qwwq.flarum.cloud/", desc: "长期讨论与灌水" }
 ];
 
 document.getElementById("game-count").textContent = GAMES.length;

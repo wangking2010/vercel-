@@ -12,14 +12,16 @@ let serial = 0;
 const TABLES = [
   "mb_users", "mb_sessions", "mb_grants", "mb_acl", "mb_files", "mb_settings",
   "mb_reader", "mb_edit", "mb_meta", "mb_logs", "mb_chat", "mb_rooms", "mb_nick", "mb_read",
-  "mb_prefs", "mb_secrets", "mb_uploads", "cabinet_files"
+  "mb_prefs", "mb_secrets", "mb_uploads", "cabinet_files",
+  "mb_wallet", "mb_checkin_log", "mb_suggestions"
 ];
 const PRIMARY = {
   mb_uploads: "token", cabinet_files: null,
   mb_users: "name", mb_sessions: "token", mb_grants: "token", mb_acl: "path",
   mb_prefs: "name", mb_secrets: "name",
   mb_files: "path", mb_settings: "profile", mb_reader: "path", mb_edit: "path",
-  mb_meta: "k", mb_logs: "id", mb_chat: "id", mb_rooms: "room", mb_nick: "profile", mb_read: null
+  mb_meta: "k", mb_logs: "id", mb_chat: "id", mb_rooms: "room", mb_nick: "profile", mb_read: null,
+  mb_wallet: "name", mb_checkin_log: "id", mb_suggestions: "id"
 };
 
 function parseFilters(search) {
@@ -102,7 +104,7 @@ async function handleRest(request, url) {
     const created = [];
     for (const row of rows) {
       const record = { ...row };
-      if ((table === "mb_logs" || table === "mb_chat") && !record.id) record.id = ++serial;
+      if (["mb_logs", "mb_chat", "mb_checkin_log", "mb_suggestions"].includes(table) && !record.id) record.id = ++serial;
       if (table === "mb_chat" && !record.at) record.at = new Date().toISOString();
       if (table === "cabinet_files" && db[table].some(existing => existing.user_id === record.user_id && existing.name === record.name)) return new Response("duplicate", { status: 409 });
       const key = PRIMARY[table];
