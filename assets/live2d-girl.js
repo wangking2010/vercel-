@@ -119,9 +119,11 @@
   var CSS = [
     "#kg-btn{position:fixed;left:22px;bottom:448px;width:46px;height:46px;border-radius:50%;border:none;cursor:pointer;z-index:9998;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;background:var(--glass-strong,rgba(255,255,255,.95));color:var(--ink,#2c2a25);box-shadow:var(--shadow,0 6px 20px rgba(30,40,60,.18));transition:transform .15s}",
     "#kg-btn:hover{transform:scale(1.08)}",
-    "#kg-controls{position:fixed;z-index:10000;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--glass-strong,#fff);color:var(--ink,#222);box-shadow:var(--shadow,0 4px 20px #0003)}",
-    "#kg-controls button{min-width:28px;min-height:32px;padding:2px 5px;color:inherit;font:inherit;font-size:13px;background:transparent;border:0;border-radius:6px;cursor:pointer}",
-    "#kg-controls button:hover{background:var(--accent-soft,#8882)}#kg-controls #kg-move{touch-action:none;cursor:grab;user-select:none}#kg-controls #kg-move:active{cursor:grabbing}",
+    "#kg-controls{position:fixed;z-index:10000;display:flex;align-items:center;gap:4px;color:#f7f5ff}",
+    "#kg-options{display:flex;gap:4px;padding:3px;border-radius:10px;background:rgba(24,23,36,.88)}#kg-options[hidden]{display:none}",
+    "#kg-settings{background:rgba(24,23,36,.65)!important}",
+    "#kg-controls button{min-width:28px;min-height:32px;padding:2px 6px;color:inherit;font:inherit;font-size:13px;background:transparent;border:0;border-radius:8px;cursor:pointer}",
+    "#kg-controls button:hover{background:#ffffff26}#kg-controls #kg-move{touch-action:none;cursor:grab;user-select:none}#kg-controls #kg-move:active{cursor:grabbing}",
     "#kg-menu{position:fixed;left:22px;bottom:506px;width:250px;max-height:340px;overflow-y:auto;padding:8px;border-radius:16px;z-index:9998;display:none;background:var(--glass-strong,rgba(255,255,255,.97));border:1px solid var(--line,rgba(0,0,0,.12));box-shadow:var(--shadow,0 10px 36px rgba(30,40,60,.16));backdrop-filter:blur(10px)}",
     "#kg-menu.open{display:block;animation:kg-pop .18s ease-out}",
     "#kg-menu::-webkit-scrollbar{width:5px}#kg-menu::-webkit-scrollbar-thumb{background:var(--line,rgba(0,0,0,.2));border-radius:3px}",
@@ -239,11 +241,37 @@
     controls.setAttribute("role", "group");
     controls.setAttribute("aria-label", "看板娘位置与大小");
     document.body.appendChild(controls);
+    var options = document.createElement("div");
+    options.id = "kg-options";
+    options.hidden = true;
+    var settings = document.createElement("button");
+    settings.type = "button";
+    settings.id = "kg-settings";
+    settings.textContent = "⚙";
+    settings.title = "看板娘设置";
+    settings.setAttribute("aria-label", settings.title);
+    settings.setAttribute("aria-controls", options.id);
+    settings.setAttribute("aria-expanded", "false");
+    controls.append(settings, options);
+    function toggleSettings(open) {
+      options.hidden = !open;
+      settings.setAttribute("aria-expanded", String(open));
+      if (!open) dom.menu.classList.remove("open");
+      layout();
+    }
+    settings.addEventListener("click", function () { toggleSettings(options.hidden); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !options.hidden) {
+        var restoreFocus = controls.contains(document.activeElement) || dom.menu.contains(document.activeElement);
+        toggleSettings(false);
+        if (restoreFocus) settings.focus();
+      }
+    });
     model.style.transformOrigin = "left bottom";
     Object.assign(dom.btn.style, { position: "static", width: "auto", height: "auto", fontSize: "16px", boxShadow: "none", background: "transparent" });
     dom.btn.type = "button";
     dom.btn.setAttribute("aria-label", "换角色");
-    controls.appendChild(dom.btn);
+    options.appendChild(dom.btn);
     function button(label, name, click) {
       var el = document.createElement("button");
       el.type = "button";
@@ -251,7 +279,7 @@
       el.title = name;
       el.setAttribute("aria-label", name);
       if (click) el.addEventListener("click", click);
-      controls.appendChild(el);
+      options.appendChild(el);
       return el;
     }
     var handle = button("移动", "拖动看板娘，或用方向键移动");
@@ -265,25 +293,27 @@
     function clamp(value, max) { return Math.min(Math.max(0, max), Math.max(0, value)); }
     function layout() {
       var vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-      var maxScale = Math.min(1.75, vw / model.offsetWidth, Math.max(1, vh - 64) / model.offsetHeight);
+      var controlHeight = 38, gap = 6, floor = 8;
+      var reserved = controlHeight + gap + floor;
+      var maxScale = Math.min(1.75, vw / model.offsetWidth, Math.max(1, vh - reserved) / model.offsetHeight);
       scale = Math.min(Math.max(0.35, placement.zoom), maxScale);
       var height = model.offsetHeight * scale;
       x = clamp(placement.x, vw - model.offsetWidth * scale);
-      bottom = clamp(placement.bottom, vh - height - controls.offsetHeight - 12);
+      bottom = clamp(placement.bottom, vh - height - reserved);
       model.style.left = x + "px";
-      model.style.bottom = bottom + "px";
+      model.style.bottom = bottom + reserved + "px";
       model.style.scale = String(scale);
       var controlX = clamp(x + 8, vw - controls.offsetWidth - 8);
-      var controlBottom = bottom + height + 6;
+      var controlBottom = bottom + floor;
       controls.style.left = controlX + "px";
       controls.style.bottom = controlBottom + "px";
-      var above = vh - controlBottom - controls.offsetHeight - 14;
+      var above = vh - controlBottom - controlHeight - 14;
       dom.menu.style.left = clamp(controlX, vw - Math.min(250, vw - 16) - 8) + "px";
       dom.menu.style.width = "min(250px, calc(100vw - 16px))";
       dom.menu.style.zIndex = "10001";
-      dom.menu.style.bottom = above >= 170 ? controlBottom + controls.offsetHeight + 6 + "px" : "auto";
+      dom.menu.style.bottom = above >= 170 ? controlBottom + controlHeight + 6 + "px" : "auto";
       dom.menu.style.top = above >= 170 ? "auto" : vh - controlBottom + 6 + "px";
-      dom.menu.style.maxHeight = Math.min(340, above >= 170 ? above : controlBottom - 12) + "px";
+      dom.menu.style.maxHeight = Math.max(0, Math.min(340, above >= 170 ? above : controlBottom - 12)) + "px";
     }
     function save() { store(key, JSON.stringify(placement)); }
     function zoom(delta) {
