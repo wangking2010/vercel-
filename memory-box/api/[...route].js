@@ -88,11 +88,15 @@ async function sitePayload() {
 /* ---------------- 友情链接（全局共享：用户可加不可删，管理员可改） ---------------- */
 
 function cleanLink(raw) {
-  let url = clipText(raw?.url, 400);
-  if (!/^https?:\/\//i.test(url)) return null;
-  try { new URL(url); } catch { return null; }
+  const url = clipText(raw?.url, 400);
+  const isLocalGame = url === "/games/cav2/index.html";
+  if (!isLocalGame && !/^https?:\/\//i.test(url)) return null;
+  let fallback = "卡牌冒险者·续";
+  if (!isLocalGame) {
+    try { fallback = new URL(url).hostname; } catch { return null; }
+  }
   return {
-    name: clipText(raw?.name, 40) || new URL(url).hostname,
+    name: clipText(raw?.name, 40) || fallback,
     url,
     desc: clipText(raw?.desc, 120),
     by: clipText(raw?.by, 24)

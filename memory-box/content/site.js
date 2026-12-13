@@ -183,6 +183,8 @@ export const LINKS = [
   { name: "忆溯", url: "https://wd.slcorange.top:11122", desc: "站长推荐的学习站" },
   { name: "HiFiTi", url: "https://hifiti.com", desc: "音乐网站" },
   { name: "优质 AI 中转站", url: "https://micuapi.ai/sign-up?aff=9C9VP38V", desc: "AI 中转服务（含邀请链接）" },
+  { name: "猎奇中转站", url: "https://aiapi.market/sign-up/cUxD", desc: "AI 中转服务注册入口" },
+  { name: "卡牌冒险者·续", url: "/games/cav2/index.html", desc: "本站托管的卡牌冒险游戏" },
   { name: "斯坦福哲学百科全书", url: "https://plato.stanford.edu/", desc: "哲学主题的参考资料" },
   { name: "GitHub", url: "https://github.com/", desc: "开源项目与代码托管" }
 ];
