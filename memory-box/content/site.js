@@ -177,28 +177,14 @@ export const SECTIONS = [
   }
 ];
 
-/* 友情链接默认清单：洛谷系 + 常用学习/工具站。
-   实际展示以云端 /api/links 为准：所有登录用户都可以添加，只有管理员能修改/删除。
-   每条：{ name, url, desc } */
+/* 站长精选友情链接。实际展示以云端 /api/links 为准。 */
 export const LINKS = [
-  { name: "洛谷", url: "https://www.luogu.com.cn/", desc: "算法竞赛社区" },
-  { name: "洛谷题库", url: "https://www.luogu.com.cn/problem/list", desc: "按难度刷题" },
-  { name: "洛谷比赛", url: "https://www.luogu.com.cn/contest/list", desc: "每周联赛与模拟赛" },
-  { name: "洛谷题单", url: "https://www.luogu.com.cn/training/list", desc: "成体系的练习路线" },
-  { name: "洛谷题解", url: "https://www.luogu.com.cn/discuss", desc: "讨论与题解" },
-  { name: "洛谷博客", url: "https://www.luogu.com.cn/blog", desc: "竞赛学习笔记" },
-  { name: "洛谷剪贴板", url: "https://www.luogu.com.cn/paste", desc: "临时存代码" },
-  { name: "我的论坛", url: "https://qwwq.flarum.cloud/", desc: "长期讨论与灌水" },
-  { name: "WorkBuddy", url: "https://www.workbuddy.cn/", desc: "本站的开发搭子" },
-  { name: "OI Wiki", url: "https://oi-wiki.org/", desc: "算法竞赛百科" },
-  { name: "cppreference", url: "https://en.cppreference.com/", desc: "C++ 标准库手册" },
-  { name: "力扣", url: "https://leetcode.cn/", desc: "算法面试练习" },
-  { name: "Codeforces", url: "https://codeforces.com/", desc: "国际算法竞赛" },
-  { name: "AtCoder", url: "https://atcoder.jp/", desc: "日本算法竞赛" },
-  { name: "GeoGebra", url: "https://www.geogebra.org/", desc: "数学动态绘图" },
-  { name: "Desmos", url: "https://www.desmos.com/calculator", desc: "在线函数计算器" },
-  { name: "Wolfram Alpha", url: "https://www.wolframalpha.com/", desc: "计算与知识引擎" },
-  { name: "小游戏合集", url: "https://game.hullqin.cn/", desc: "几十个小游戏" }
+  { name: "氢论坛", url: "https://qingluntan.flarum.cloud", desc: "论坛社区" },
+  { name: "忆溯", url: "https://wd.slcorange.top:11122", desc: "站长推荐的学习站" },
+  { name: "HiFiTi", url: "https://hifiti.com", desc: "音乐网站" },
+  { name: "优质 AI 中转站", url: "https://micuapi.ai/sign-up?aff=9C9VP38V", desc: "AI 中转服务（含邀请链接）" },
+  { name: "斯坦福哲学百科全书", url: "https://plato.stanford.edu/", desc: "哲学主题的参考资料" },
+  { name: "GitHub", url: "https://github.com/", desc: "开源项目与代码托管" }
 ];
 
 export const CHANGELOG = [

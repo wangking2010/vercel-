@@ -99,16 +99,17 @@ function cleanLink(raw) {
   };
 }
 
+// 新清单使用独立键，替换展示内容但保留旧清单数据。
 async function linksPayload() {
-  const stored = await meta("links", null);
-  const links = Array.isArray(stored) && stored.length ? stored : SITE_LINKS;
-  return { links, updatedAt: (await meta("linksUpdatedAt", "")) || "" };
+  const stored = await meta("linksV2", null);
+  const links = Array.isArray(stored) ? stored : SITE_LINKS;
+  return { links, updatedAt: (await meta("linksV2UpdatedAt", "")) || "" };
 }
 
 async function saveLinks(list, actor) {
   const links = list.slice(0, 200).map(cleanLink).filter(Boolean);
-  await setMeta("links", links);
-  await setMeta("linksUpdatedAt", new Date().toISOString());
+  await setMeta("linksV2", links);
+  await setMeta("linksV2UpdatedAt", new Date().toISOString());
   await logs.log("links-edit", actor);
   return links;
 }
