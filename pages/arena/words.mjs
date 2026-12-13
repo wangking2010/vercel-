@@ -35,8 +35,9 @@ async function boot(){
  const main=document.querySelector('main');main.textContent='正在读取小站竞技场存档…';
  try{
   const remote=async body=>{
-   if(!window.SiteAI)throw Error('需要从小站打开竞技场');
-   const r=await window.SiteAI.fetch('/api/gamecloud/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},window.fetch.bind(window));
+   const token=localStorage.getItem('mb_token');
+   if(!token)throw Error('请先在这个测试站登录小站账号，再返回竞技场');
+   const r=await fetch('/api/gamecloud/arena',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),redirect:'error',cache:'no-store'});
    if(!r.ok)throw Error(r.status===401?'请登录小站后刷新':r.status===409?'存档已在其他设备更新，请刷新后再试':'小站存档服务不可用：'+r.status);
    return r.json();
   };
