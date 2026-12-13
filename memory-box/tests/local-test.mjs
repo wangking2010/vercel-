@@ -188,7 +188,10 @@ function solveSequence(seq) {
   return (root + 1) ** 2;
 }
 const aaaProfile = (await call("GET", "/api/session", { headers: auth })).payload().profile;
-const wall = () => db.mb_wallet.find(row => row.name === aaaProfile);
+const walletKey = `yjy:wallet:${aaaProfile}`;
+const metaRow = () => db.mb_meta.find(row => row.k === walletKey);
+const wall = () => metaRow()?.v;
+const patchWall = patch => { const row = metaRow(); if (row) Object.assign(row.v, patch); };
 response = await call("GET", "/api/checkin");
 check("未登录看不到签到", response.statusCode === 401, response.payload());
 response = await call("GET", "/api/checkin", { headers: auth });
@@ -204,20 +207,21 @@ response = await postJson("/api/checkin/bonus", { answer: rightAnswer });
 check("益智题答对奖励 2 yjy币", response.statusCode === 200 && response.payload().reward === 2 && response.payload().balance === 8, response.payload());
 response = await postJson("/api/checkin/bonus", { answer: rightAnswer });
 check("益智题一天只能领一次", response.payload().already === true && response.payload().balance === 8, response.payload());
-wall().last_day = yesterdayCN(); wall().streak = 1;
+patchWall({ last_day: yesterdayCN(), streak: 1 });
 response = await postJson("/api/checkin", {});
 check("连续第 2 天奖励 2 yjy币", response.payload().streak === 2 && response.payload().reward === 2, response.payload());
-wall().last_day = yesterdayCN(); wall().streak = 4; wall().bonus_day = "";
+patchWall({ last_day: yesterdayCN(), streak: 4, bonus_day: "" });
 response = await postJson("/api/checkin", {});
 check("连续第 5 天奖励 4 yjy币", response.payload().streak === 5 && response.payload().reward === 4 && response.payload().balance === 14, response.payload());
 response = await postJson("/api/checkin/suggestion", { text: "太短了" });
 check("建议不足 50 字被拒", response.statusCode === 400, response.payload());
 response = await postJson("/api/checkin/suggestion", { text: "这是一个足够长的建议".repeat(8) });
 check("50 字以上建议奖励 5 yjy币", response.statusCode === 200 && response.payload().reward === 5 && response.payload().balance === 19, response.payload());
-check("建议正文落库", db.mb_suggestions.some(row => row.name === aaaProfile && row.text.length >= 50));
+check("建议正文落库", (wall()?.suggestions || []).some(row => row.text.length >= 50));
 response = await postJson("/api/checkin/suggestion", { text: "这是一个足够长的建议".repeat(8) });
 check("每周建议奖励只能领一次", response.statusCode === 409, response.payload());
-check("签到流水记账", db.mb_checkin_log.filter(row => row.name === aaaProfile).length >= 5);
+check("签到流水记账", (wall()?.logs || []).length >= 5);
+check("账本走 mb_meta 无需新表", db.mb_meta.some(row => row.k === walletKey));
 
 console.log("\n[7] 聊天");
 response = await call("GET", "/api/chat?peer=group", { headers: auth });

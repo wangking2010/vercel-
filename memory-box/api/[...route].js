@@ -169,20 +169,41 @@ function dailyPuzzle(day) {
   return { title: "平方数列：下一项是多少？", seq: [n * n, (n + 1) ** 2, (n + 2) ** 2, (n + 3) ** 2], answer: (n + 4) ** 2 };
 }
 
+/**
+ * yjy币账本存在现成的 mb_meta 表里（k=主键, v=jsonb），不依赖任何新表。
+ * 每个账号一个 key：yjy:wallet:<profile>，value 里同时装钱袋、流水、建议。
+ * 这样忘记 Supabase 账号、没法跑 schema.sql 也能照常签到。
+ */
+const walletKey = profile => `yjy:wallet:${profile}`;
+const emptyWallet = profile => ({
+  balance: 5,
+  streak: 0,
+  last_day: "",
+  bonus_day: "",
+  suggestion_week: "",
+  logs: [],
+  suggestions: [],
+  updated_at: new Date().toISOString()
+});
+
 async function walletRow(id) {
-  const rows = await select("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}&select=*`);
-  if (rows?.[0]) return rows[0];
-  const fresh = {
-    name: id.profile,
-    balance: 5,
-    streak: 0,
-    last_day: "",
-    bonus_day: "",
-    suggestion_week: "",
-    updated_at: new Date().toISOString()
-  };
-  await insert("mb_wallet", fresh, { prefer: "resolution=merge-duplicates,return=minimal" });
+  const saved = await meta(walletKey(id.profile), null);
+  if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+    // 老数据可能是纯钱袋、没有 logs/suggestions 字段，补齐
+    return {
+      ...emptyWallet(id.profile),
+      ...saved,
+      logs: Array.isArray(saved.logs) ? saved.logs : [],
+      suggestions: Array.isArray(saved.suggestions) ? saved.suggestions : []
+    };
+  }
+  const fresh = emptyWallet(id.profile);
+  await setMeta(walletKey(id.profile), fresh);
   return fresh;
+}
+
+async function saveWallet(profile, wallet) {
+  await setMeta(walletKey(profile), { ...wallet, updated_at: new Date().toISOString() });
 }
 
 function checkinPayload(id, wallet, extra = {}) {
@@ -202,8 +223,10 @@ function checkinPayload(id, wallet, extra = {}) {
   };
 }
 
-async function walletLog(id, day, kind, reward) {
-  await insert("mb_checkin_log", { name: id.profile, day, kind, reward });
+async function walletLog(id, wallet, day, kind, reward) {
+  wallet.logs = Array.isArray(wallet.logs) ? wallet.logs : [];
+  wallet.logs.push({ day, kind, reward, at: new Date().toISOString() });
+  if (wallet.logs.length > 200) wallet.logs = wallet.logs.slice(-200);
 }
 
 async function storageSummary(withCapacity) {
@@ -949,17 +972,16 @@ async function handlePost(req, res, url, route) {
 
     const streak = wallet.last_day === dayBefore(day) ? (Number(wallet.streak) || 0) + 1 : 1;
     const reward = streak === 1 ? 1 : (streak % 5 === 0 ? 4 : 2);
-    await update("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}`, {
+    const next = {
+      ...wallet,
       balance: (Number(wallet.balance) || 0) + reward,
       streak,
       last_day: day,
-      bonus_day: "",
-      updated_at: new Date().toISOString()
-    });
-    await walletLog(id, day, "checkin", reward);
-    return json(res, checkinPayload(id, {
-      ...wallet, balance: (Number(wallet.balance) || 0) + reward, streak, last_day: day, bonus_day: ""
-    }, { reward, streak }));
+      bonus_day: ""
+    };
+    await walletLog(id, next, day, "checkin", reward);
+    await saveWallet(id.profile, next);
+    return json(res, checkinPayload(id, next, { reward, streak }));
   }
 
   /* ---- yjy币：高级签到（答对今日小题 +2） ---- */
@@ -974,15 +996,14 @@ async function handlePost(req, res, url, route) {
     if (answer !== dailyPuzzle(day).answer) return fail(res, 400, "差一点，再想想");
 
     const reward = 2;
-    await update("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}`, {
+    const next = {
+      ...wallet,
       balance: (Number(wallet.balance) || 0) + reward,
-      bonus_day: day,
-      updated_at: new Date().toISOString()
-    });
-    await walletLog(id, day, "bonus", reward);
-    return json(res, checkinPayload(id, {
-      ...wallet, balance: (Number(wallet.balance) || 0) + reward, bonus_day: day
-    }, { reward }));
+      bonus_day: day
+    };
+    await walletLog(id, next, day, "bonus", reward);
+    await saveWallet(id.profile, next);
+    return json(res, checkinPayload(id, next, { reward }));
   }
 
   /* ---- yjy币：给 wq 提建议（50 字以上，每周一次 +5） ---- */
@@ -996,16 +1017,17 @@ async function handlePost(req, res, url, route) {
     if (wallet.suggestion_week === week) return fail(res, 409, "这周的建议奖励已经领过了，下周再来");
 
     const reward = 5;
-    await insert("mb_suggestions", { name: id.profile, who: id.name, text: body.slice(0, 4000), week, reward });
-    await update("mb_wallet", `name=eq.${encodeURIComponent(id.profile)}`, {
+    const next = {
+      ...wallet,
       balance: (Number(wallet.balance) || 0) + reward,
-      suggestion_week: week,
-      updated_at: new Date().toISOString()
-    });
-    await walletLog(id, day, "suggestion", reward);
-    return json(res, checkinPayload(id, {
-      ...wallet, balance: (Number(wallet.balance) || 0) + reward, suggestion_week: week
-    }, { reward }));
+      suggestion_week: week
+    };
+    next.suggestions = Array.isArray(next.suggestions) ? next.suggestions : [];
+    next.suggestions.push({ who: id.name, text: body.slice(0, 4000), week, reward, at: new Date().toISOString() });
+    if (next.suggestions.length > 50) next.suggestions = next.suggestions.slice(-50);
+    await walletLog(id, next, day, "suggestion", reward);
+    await saveWallet(id.profile, next);
+    return json(res, checkinPayload(id, next, { reward }));
   }
 
   if (route === "/api/login") {

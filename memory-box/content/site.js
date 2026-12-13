@@ -191,6 +191,15 @@ export const LINKS = [
 
 export const CHANGELOG = [
   {
+    version: "v2.5.1",
+    date: "2026-12-13",
+    title: "签到不再需要建表",
+    items: [
+      "yjy币账本改存现成的 mb_meta 表，账号、余额、连续天数、流水与建议都装在一个 jsonb 对象里。",
+      "进不了 Supabase 后台、忘记账号也不用重跑 schema.sql，部署后签到直接可用，原先那三张新表建不建都不影响。"
+    ]
+  },
+  {
     version: "v2.5.0",
     date: "2026-12-13",
     title: "签到与 yjy币；首页变成签到现场",
