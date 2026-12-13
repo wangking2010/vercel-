@@ -66,6 +66,34 @@ export default async function handler(req, res) {
     const action = url.searchParams.get("__p") || "";
     if (!action) return json(res, { ok: true, service: "gamecloud" });
 
+    if (action === 'arena') {
+      if (req.method !== 'POST') return fail(res,405,'请使用 POST');
+      res.setHeader('Cache-Control','no-store');
+      const user = await auth.identity(req);
+      if (!user || user.disabled) return fail(res,401,'请登录小站');
+      const gid='arena-v3', type='main', name=user.name;
+      const filter=`name=eq.${encodeURIComponent(name)}&gid=eq.${gid}&type=eq.${type}`;
+      let body;
+      try { body=JSON.parse((await readBody(req, 1800000)).toString('utf8')); }
+      catch { return fail(res,400,'存档格式错误或过大'); }
+      if (body?.op==='load') {
+        const rows=await select('mb_game_saves',filter+'&select=save&limit=1');
+        return json(res,{name,slot:rows[0]?JSON.parse(rows[0].save):null});
+      }
+      if(body?.op!=='save'||body.owner!==name||!Array.isArray(body.data?.library)||!Array.isArray(body.data?.history))return fail(res,400,'账号或存档不匹配');
+      const stamp=new Date().toISOString();
+      const save=JSON.stringify({stamp,data:body.data});
+      if(save.length>1500000)return fail(res,413,'存档过大');
+      if(body.base===null){
+        await insert('mb_game_saves',{name,gid,type,save,updated_at:stamp},{prefer:'return=minimal'});
+      }else{
+        const {update}=await import('../../memory-box/lib/supa.js');
+        if(typeof body.base!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(body.base))return fail(res,400,'版本无效');
+        const changed=await update('mb_game_saves',filter+'&updated_at=eq.'+encodeURIComponent(body.base)+'&select=id',{save,updated_at:stamp},{prefer:'return=representation'});
+        if(!changed?.length)return fail(res,409,'另一设备已更新，请刷新');
+      }
+      return json(res,{name,stamp});
+    }
     /* ---------------- 登录：用小站账号密码 ---------------- */
     if (action === "login") {
       const { username, pwd } = await form(req);
