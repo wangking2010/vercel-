@@ -10,6 +10,7 @@
    ============================================================ */
 
 import check from "./_lib/check.js";
+import relics from "./_lib/relics.js";
 import wake from "./_lib/wake.js";
 import gamecloud from "./_lib/gamecloud.js";
 
@@ -17,6 +18,7 @@ export default async function handler(req, res) {
   const url = new URL(req.url, "http://local");
   const p = url.searchParams.get("__p") || "";
 
+  if (p === "relics") return relics(req, res);
   if (p === "check") return check(req, res);
   if (p === "wake") return wake(req, res);
   if (p.startsWith("gamecloud")) {

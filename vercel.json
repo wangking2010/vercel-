@@ -5,6 +5,9 @@
     }
   },
   "rewrites": [
+    { "source": "/sealed", "destination": "/pages/sealed/index.html" },
+    { "source": "/sealed/", "destination": "/pages/sealed/index.html" },
+    { "source": "/api/relics", "destination": "/api/ops?__p=relics" },
     {
       "source": "/site/:path*",
       "destination": "/api/rawsite/:path*"
