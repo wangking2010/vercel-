@@ -295,15 +295,14 @@
   }
 
   async function mbCall(path, body) {
-    const response = await fetch("/api/mb" + path, {
+    verifySession();
+    return window.MB.api(path, {
       method: "POST",
-      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      cache: "no-store"
+      headers: { Authorization: "Bearer " + token },
+      json: body,
+      cache: "no-store",
+      redirect: "error"
     });
-    const data = await response.json().catch(() => null);
-    if (!response.ok || (data && data.error)) throw new Error((data && data.error) || "请求失败（" + response.status + "）");
-    return data;
   }
 
   $("save").addEventListener("click", async () => {
@@ -313,15 +312,18 @@
     updateControls();
     status("save-status", "正在保存到记忆宝…");
     try {
-      const session = await window.MB.session();
-      const user = session && session.user && session.user.name;
-      if (!user) throw new Error("无法确认登录账号，请刷新后重试。");
+      verifySession();
+      const session = await window.MB.session(true);
+      verifySession();
+      const user = session && session.user;
+      if (typeof user !== "string" || !/^[a-z0-9_-]{3,24}$/.test(user)) throw new Error("无法确认登录账号，请重新登录。");
       const ext = EXT[item.blob.type] || "png";
       const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
       const path = "/users/" + user + "/图片工作室/" + stamp + "-" + safeName(item.prompt.slice(0, 24)) + "." + ext;
       const ticket = await mbCall("/upload/sign", { path, create: true, size: item.blob.size });
       if (ticket && ticket.error) throw new Error(ticket.error);
-      const put = await fetch(ticket.upload, { method: "PUT", headers: ticket.headers || {}, body: item.blob });
+      verifySession();
+      const put = await fetch(ticket.upload, { method: "PUT", headers: ticket.headers || {}, body: item.blob, redirect: "error" });
       if (!put.ok) throw new Error("上传失败（HTTP " + put.status + "）");
       await mbCall("/upload/commit", { path, create: true, ticket: ticket.ticket });
       saved.add(item.id);

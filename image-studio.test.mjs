@@ -1,5 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+test('图片保存用字符串账号，签名与确认沿用同一会话', async () => {
+  const script = await readFile(new URL('./assets/image-studio.js', import.meta.url), 'utf8');
+  const save = script.slice(script.indexOf('  function safeName('), script.indexOf('  /* ---------------- 密钥'));
+  const calls = [];
+  let listener;
+  let sessionToken = 'original';
+  let changed = false;
+  const blob = new Blob(['test'], { type: 'image/png' });
+  const context = vm.createContext({
+    $: () => ({ addEventListener: (_, fn) => { listener = fn; } }),
+    current: { id: 'test', blob, prompt: '测试' }, saved: new Set(), saving: false,
+    status() {}, updateControls() {}, EXT: { 'image/png': 'png' }, token: 'original',
+    verifySession() { if (sessionToken !== 'original') throw new Error('会话已切换'); },
+    window: { MB: { session: async () => { if (changed) sessionToken = 'other'; return { user: 'test-user' }; },
+      api: async (path, options) => { calls.push([path, options]); return { upload: '/ticket', ticket: 'test' }; } } },
+    fetch: async (path, options) => { calls.push([path, options]); return { ok: true }; }
+  });
+  vm.runInContext(save, context);
+  await listener();
+  assert.deepEqual(calls.map(([path]) => path), ['/upload/sign', '/ticket', '/upload/commit']);
+  assert.match(calls[0][1].json.path, /^\/users\/test-user\/图片工作室\//);
+  assert.equal(calls[2][1].json.path, calls[0][1].json.path);
+  assert.equal(calls[2][1].headers.Authorization, 'Bearer original');
+  assert.equal(calls[1][1].body, blob);
+  context.saved.clear();
+  calls.length = 0;
+  changed = true;
+  await listener();
+  assert.equal(calls.length, 0);
+});
 
 process.env.SUPABASE_URL = 'https://db.test';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service';
