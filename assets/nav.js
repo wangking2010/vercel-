@@ -15,7 +15,7 @@
     { href: "index.html", label: "签到", re: /^\/(index\.html)?$/, g: 0 },
     { href: "home.html", label: "主页合集", re: /^\/home\.html$/, g: 0 },
     { href: "profile.html", label: "我的", re: /^\/profile\.html$/, g: 0 },
-    { href: "/openwebui", label: "AI 对话", re: /^\/(openwebui|ai\.html)/, g: 1 },
+    { href: "/ai.html", label: "AI 对话", re: /^\/ai(?:\.html|\/)?$/, g: 1 },
     { href: "image.html", label: "图片工作室", re: /^\/image\.html$/, g: 1 },
     { href: "chatroom.html", label: "聊天室", re: /^\/chatroom(\.html)?$/, g: 1 },
     { href: "welcome.html?links=1", label: "友情链接", re: /^\/welcome\.html$/, g: 1 },

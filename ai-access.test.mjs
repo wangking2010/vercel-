@@ -223,22 +223,29 @@ test("游戏：实际叙事、chat/check 透传均带登录态，自定义地址
   assert.equal(payload.config.api_key, undefined);
 });
 
-test("站内 AI 对话入口全部切换到 Open WebUI，旧链接继续可用", async () => {
-  for (const path of ["index.html", "image.html", "games.html"]) {
+test("站内 AI 成为默认入口，Open WebUI 旧链接临时跳转", async () => {
+  for (const path of ["home.html", "image.html", "games.html"]) {
     const html = await readFile(new URL(path, ROOT), "utf8");
-    assert.match(html, /href="\/openwebui"/);
-    assert.doesNotMatch(html, /href="(?:\/)?chat\.html"/);
+    assert.match(html, /href="\/ai\.html"/);
+    assert.doesNotMatch(html, /href="\/(?:openwebui|chat\.html)/);
   }
+  const nav = await readFile(new URL("assets/nav.js", ROOT), "utf8");
+  assert.match(nav, /href: "\/ai\.html", label: "AI 对话"/);
   const legacy = await readFile(new URL("chat.html", ROOT), "utf8");
-  assert.match(legacy, /http-equiv="refresh" content="0; url=\/openwebui"/);
-  assert.doesNotMatch(legacy, /SiteAI\.fetch/);
+  assert.match(legacy, /http-equiv="refresh" content="0; url=\/ai\.html"/);
+  assert.match(legacy, /href="\/ai\.html"/);
   const vercel = JSON.parse(await readFile(new URL("vercel.json", ROOT), "utf8"));
   const ai = await readFile(new URL("ai.html", ROOT), "utf8");
-  assert.match(ai, /SiteAI\.fetch\("\/api\/chat"/);
-  assert.match(ai, /\/api\/openwebui\?json=1/);
-  for (const source of ["/openwebui", "/openwebui/", "/chat.html"]) {
+  assert.match(ai, /fetch\("\/api\/chat\?shared=1"/);
+  assert.doesNotMatch(ai, /\/api\/(?:openwebui|wake)\b/);
+  for (const source of ["/ai", "/ai/", "/chat.html"]) {
     assert.ok(vercel.rewrites.some(r => r.source === source && r.destination === "/ai.html"), source);
   }
+  for (const source of ["/openwebui", "/openwebui/"]) {
+    assert.ok(vercel.redirects.some(r => r.source === source && r.destination === "/ai.html" && r.permanent === false), source);
+    assert.ok(!vercel.rewrites.some(r => r.source === source), source);
+  }
+  assert.match(await readFile(new URL("openwebui.html", ROOT), "utf8"), /Open WebUI/);
 });
 
 test("Open WebUI 跳转只使用配置地址，否则回到站内对话页", async () => {

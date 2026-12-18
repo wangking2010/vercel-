@@ -4,6 +4,10 @@
       "maxDuration": 60
     }
   },
+  "redirects": [
+    { "source": "/openwebui", "destination": "/ai.html", "permanent": false },
+    { "source": "/openwebui/", "destination": "/ai.html", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/sealed", "destination": "/pages/sealed/index.html" },
     { "source": "/sealed/", "destination": "/pages/sealed/index.html" },
@@ -51,14 +55,6 @@
     {
       "source": "/chatroom/",
       "destination": "/chatroom.html"
-    },
-    {
-      "source": "/openwebui",
-      "destination": "/openwebui.html"
-    },
-    {
-      "source": "/openwebui/",
-      "destination": "/openwebui.html"
     },
     {
       "source": "/ai",
