@@ -740,18 +740,32 @@
       showLogin("");
       return Promise.resolve();
     }
-    return fetch("/api/mb/session", { headers: { Authorization: "Bearer " + auth }, cache: "no-store", redirect: "error" })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    return fetch("/api/mb/session?view=identity", { headers: { Authorization: "Bearer " + auth }, cache: "no-store", redirect: "error" })
+      .then(function (r) {
+        if (r.status === 401) return { user: '' };
+        if (!r.ok) throw new Error('连接失败');
+        return r.json();
+      })
       .then(function (data) {
         if (run !== sessionRun || getToken() !== auth) return;
-        if (!data || !data.user) throw new Error("会话无效");
+        if (data?.user === '') throw Object.assign(new Error('会话无效'), { expired: true });
+        if (!data?.user) throw new Error('会话响应异常');
         me = data;
         $("#who").textContent = data.user + (data.admin ? " · 管理员" : "");
         $("#login").hidden = true;
         loadModels();
       })
-      .catch(function () {
+      .catch(function (error) {
         if (run !== sessionRun || getToken() !== auth) return;
+        if (!error?.expired) {
+          $('#who').textContent = '连接中断';
+          showLogin('无法确认登录状态，已保留账号。');
+          const retry = document.createElement('button');
+          retry.type = 'button'; retry.textContent = '重新连接';
+          retry.onclick = () => loadSession();
+          $('#login-msg').appendChild(retry);
+          return;
+        }
         token = "";
         try { localStorage.removeItem("mb_token"); } catch (e) {}
         $("#who").textContent = "未登录";

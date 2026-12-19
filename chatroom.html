@@ -445,9 +445,10 @@
   /* ---------- 启动 ---------- */
   function boot() {
     if (!token) { showLogin(); return Promise.resolve(); }
-    return api("/api/mb/session")
+    return api("/api/mb/session?view=identity")
       .then(function (session) {
-        if (!session || !session.user) throw new Error("empty");
+        if (session?.user === '') throw Object.assign(new Error('未登录'), { status: 401 });
+        if (!session?.user) throw new Error('无法确认登录状态，请刷新重试');
         me = session;
         hideLogin();
         $("#who").textContent = session.user + (session.admin ? " · 管理员" : "");

@@ -42,6 +42,30 @@
     if (!menu) return;
 
     var path = location.pathname;
+    // Warm only public page shells, never API requests or links with parameters.
+    const net = navigator.connection;
+    if (!net?.saveData && !/2g|3g/.test(net?.effectiveType || '')) {
+      const seen = new Set();
+      let timer;
+      function warm(event) {
+        const link = event.target.closest?.('a[href]');
+        if (!link || link.hasAttribute('download')) return;
+        const url = new URL(link.href, location.href);
+        if (url.origin !== location.origin || url.search || url.hash || url.pathname === path ||
+          !/^\/(home|ai|games|image|notes|chatroom|links|music|usage)\.html$/.test(url.pathname)) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (seen.size >= 3 || seen.has(url.pathname)) return;
+          seen.add(url.pathname);
+          const hint = document.createElement('link');
+          hint.rel = 'prefetch'; hint.as = 'document'; hint.href = url.pathname;
+          document.head.appendChild(hint);
+        }, event.type === 'pointerdown' ? 0 : 120);
+      }
+      document.addEventListener('pointerover', warm, { passive: true });
+      document.addEventListener('pointerout', () => clearTimeout(timer));
+      document.addEventListener('pointerdown', warm, { passive: true });
+    }
     var list = LINKS.slice();
     if (isAdmin()) {
       list.splice(list.length - 1, 0, { href: "users.html", label: "用户", re: /^\/users\.html$/, g: 0 });

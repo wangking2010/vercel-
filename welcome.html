@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>欢迎来到椋羽</title>
+<link rel="preload" as="script" href="assets/mb-auth.js">
 <link rel="stylesheet" href="assets/theme.css">
 <script>
   const params = new URLSearchParams(location.search);
@@ -486,14 +487,16 @@
 </div>
 
 
+<script src="assets/mb-auth.js"></script>
 <script>
 /* ================= 密集粒子网络（鼠标可扰动，效果更明显） ================= */
 (function () {
   const canvas = document.getElementById("stars");
   const ctx = canvas.getContext("2d");
   let w, h, dots = [], mouse = { x: -9999, y: -9999 };
-  const DPR = Math.min(2, window.devicePixelRatio || 1);
-  const COUNT = Math.min(170, Math.max(90, Math.floor(window.innerWidth / 9)));
+  const light = window.innerWidth < 720 || navigator.hardwareConcurrency <= 4;
+  const DPR = Math.min(light ? 1.5 : 2, window.devicePixelRatio || 1);
+  const COUNT = light ? 45 : Math.min(150, Math.max(90, Math.floor(window.innerWidth / 9)));
   const LINK = 175, PUSH = 165;
 
   function resize() {
@@ -535,8 +538,10 @@
     for (let i = 0; i < dots.length; i++) {
       for (let j = i + 1; j < dots.length; j++) {
         const a = dots[i], b = dots[j];
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (dist < LINK) {
+        const dx = a.x - b.x, dy = a.y - b.y;
+        const squared = dx * dx + dy * dy;
+        if (squared < LINK * LINK) {
+          const dist = Math.sqrt(squared);
           const alpha = (.42 * (1 - dist / LINK)).toFixed(3);
           ctx.strokeStyle = (a.hue || b.hue)
             ? "rgba(" + (a.hue || b.hue) + "," + alpha + ")"
@@ -588,7 +593,7 @@ document.querySelectorAll(".tab").forEach(t => {
   };
 });
 
-function goToSite() { location.href = "index.html"; }
+function goToSite() { location.href = "/home.html"; }
 
 document.getElementById("login-do").onclick = async () => {
   const name = document.getElementById("login-user").value.trim();
@@ -681,7 +686,7 @@ document.getElementById("mail-do").onclick = async () => {
   if (token) {
     history.replaceState(null, "", location.pathname); // 清掉 fragment，避免 token 留在地址栏
     MB.saveLogin({ token, name: "", admin: false });
-    location.replace("index.html");
+    location.replace("/home.html");
     return;
   }
   if (error) {
@@ -691,7 +696,6 @@ document.getElementById("mail-do").onclick = async () => {
   }
 })();
 </script>
-<script src="assets/mb-auth.js"></script>
 <script>
 /* ================= 内容渲染 + 管理员在线编辑 ================= */
 (function () {
@@ -865,11 +869,12 @@ document.getElementById("mail-do").onclick = async () => {
   });
 
   (async function start() {
-    try {
-      const session = await MB.session();
-      state.admin = !!session?.admin;
-    } catch (_) { /* 未登录：保持访客视图 */ }
-    await load();
+    const content = load();
+    if (wantEdit && MB.token()) {
+      try { state.admin = !!(await MB.session())?.admin; }
+      catch (_) { /* 校验失败时不开放编辑 */ }
+    }
+    await content;
     if (!wantEdit) return;
     if (!state.admin) { alert("只有管理员可以编辑引导页文案。"); return; }
     $("admin-bar").classList.add("on");

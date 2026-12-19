@@ -6,6 +6,11 @@
    ============================================================ */
 (function () {
   const BASE = "/api/mb";
+  if ('serviceWorker' in navigator && window.isSecureContext && /^\/(home|welcome)\.html$/.test(location.pathname)) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/site-shell.js').catch(() => {});
+    }, { once: true });
+  }
 
   function token() { return localStorage.getItem("mb_token") || ""; }
   function cachedUser() {
@@ -35,13 +40,36 @@
   }
 
   let sessionPromise = null;
+  let owner, pending = false;
+  async function identity(key) {
+    for (let attempt = 0; ; attempt++) {
+      if (token() !== key) throw new Error("账号已切换");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        const data = await api("/session?view=identity", { cache: "no-store", signal: controller.signal, redirect: "error" });
+        if (typeof data?.user !== "string") throw new Error("会话响应异常");
+        return data;
+      } catch (error) {
+        if (attempt || (error.status && error.status < 500)) throw error;
+      } finally { clearTimeout(timer); }
+      await new Promise(resolve => setTimeout(resolve, 450));
+    }
+  }
   function session(force) {
-    if (sessionPromise && !force) return sessionPromise;
-    sessionPromise = api("/session").catch(error => {
-      sessionPromise = null;
+    const key = token();
+    if (owner === key && sessionPromise && (pending || !force)) return sessionPromise;
+    owner = key;
+    pending = true;
+    const request = identity(key).then(data => {
+      if (token() !== key || sessionPromise !== request) throw new Error("账号已切换");
+      return data;
+    }).catch(error => {
+      if (sessionPromise === request) sessionPromise = null;
       throw error;
-    });
-    return sessionPromise;
+    }).finally(() => { if (request === sessionPromise) pending = false; });
+    sessionPromise = request;
+    return request;
   }
 
   function saveLogin(data) {
@@ -59,14 +87,28 @@
 
   /** 校验登录态，无效则回引导页；有效则把会话挂到 window.MB_USER */
   async function requireAuth() {
-    if (!token()) { location.replace("welcome.html"); return null; }
+    const key = token();
+    if (!key) { location.replace("/welcome.html"); return null; }
     try {
       const s = await session();
-      if (!s.user) throw new Error("empty");
+      if (key !== token()) return null;
+      if (!s.user) throw Object.assign(new Error("未登录"), { status: 401 });
+      if (window.MB_USER === s) return s;
       window.MB_USER = s;
       document.dispatchEvent(new CustomEvent("mb-session", { detail: s }));
       return s;
-    } catch (_) {
+    } catch (error) {
+      if (token() !== key) return null;
+      if (error.status !== 401) {
+        if (document.getElementById('mb-session-retry')) return null;
+        const retry = document.createElement('button');
+        retry.id = 'mb-session-retry';
+        retry.textContent = '连接不稳定，登录状态未确认 · 点击重试';
+        retry.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#253248;color:white;padding:12px;border:0;border-radius:12px;z-index:2147483647';
+        retry.onclick = () => location.reload();
+        document.body.appendChild(retry);
+        return null;
+      }
       localStorage.removeItem("mb_token");
       localStorage.removeItem("mb_user");
       location.replace("welcome.html");

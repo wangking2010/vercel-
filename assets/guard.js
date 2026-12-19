@@ -11,18 +11,16 @@
     location.replace("welcome.html");
     return;
   }
-  window.addEventListener("DOMContentLoaded", () => {
-    fetch("/api/mb/session", { headers: { Authorization: "Bearer " + token } })
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(s => {
-        if (!s || !s.user) throw new Error("empty");
-        window.MB_USER = s;
-        document.dispatchEvent(new CustomEvent("mb-session", { detail: s }));
-      })
-      .catch(() => {
-        localStorage.removeItem("mb_token");
-        localStorage.removeItem("mb_user");
-        location.replace("welcome.html");
-      });
-  });
+  if (!window.MB) {
+    window.addEventListener('DOMContentLoaded', () => {
+      const retry = document.createElement('button');
+      retry.textContent = '账号组件加载失败，点击重试';
+      retry.onclick = () => location.reload();
+      document.body.replaceChildren(retry);
+    });
+    return;
+  }
+  // Start early, but publish the event only after page listeners are installed.
+  window.MB.session().catch(() => {});
+  window.addEventListener('DOMContentLoaded', () => window.MB.requireAuth(), { once: true });
 })();

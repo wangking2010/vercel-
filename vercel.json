@@ -84,6 +84,18 @@
   ],
   "headers": [
     {
+      "source": "/assets/vendor/:path*",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+    },
+    {
+      "source": "/assets/:file([^/]+\\.(?:webp|jpg|png|woff2))",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
+    },
+    {
+      "source": "/assets/:file([^/]+\\.(?:js|css))",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=300, must-revalidate" }]
+    },
+    {
       "source": "/memory/assets/(.*)",
       "headers": [
         {

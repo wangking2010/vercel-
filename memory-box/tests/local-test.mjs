@@ -101,6 +101,9 @@ check("会话带出 profile/admin", response.payload().profile.startsWith("aaa-"
 
 console.log("\n[3] 目录与文件");
 const auth = { Authorization: `Bearer ${aaa.token}` };
+const compact = (await call('GET', '/api/session?view=identity', { headers: auth })).payload();
+check('轻量会话保留账号，不查询仪表盘', compact.user === 'aaa' && compact.admin === false && !('storage' in compact) && !('network' in compact));
+check('轻量会话访客无身份', (await call('GET', '/api/session?view=identity')).payload().user === '');
 response = await call("POST", "/api/mkdir", { headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/users/aaa/notes" }) });
 check("新建文件夹", response.statusCode === 200, response.payload());
 response = await call("PUT", "/api/file?path=%2Fusers%2Faaa%2Fhello.txt&create=1", { headers: auth, body: "你好，记忆宝" });

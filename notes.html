@@ -9,7 +9,7 @@
 <body>
 <nav class="glass"><div class="logo">※ <b>椋羽</b></div><div class="menu"><a href="home.html">小站主页</a><a href="image.html">图片工作室</a><a href="notes.html" aria-current="page">角色笔记</a></div><div class="right"><button class="icon-btn" data-theme-toggle aria-label="切换深浅主题">切换主题</button></div></nav>
 <main class="mio">
-  <header class="mio-hero"><div class="mio-hero-copy"><p class="mio-kicker">MIO / FIELD NOTES</p><h1>澪的角色笔记</h1><p>一段文字、一张图，或者一个没想通的问题。把它们整理成一张图文笔记。</p></div><img class="mio-hero-portrait" src="assets/mio-cover.jpg" alt="" width="720" height="1080"></header>
+  <header class="mio-hero"><div class="mio-hero-copy"><p class="mio-kicker">MIO / FIELD NOTES</p><h1>澪的角色笔记</h1><p>一段文字、一张图，或者一个没想通的问题。把它们整理成一张图文笔记。</p></div><img class="mio-hero-portrait" fetchpriority="high" srcset="assets/mio-cover-small.webp 640w, assets/mio-cover.webp 1024w" sizes="(max-width: 640px) 85vw, 480px" src="assets/mio-cover.jpg" alt="" width="720" height="1080"></header>
   <div class="mio-work">
     <section class="mio-editor" aria-label="笔记编辑">
       <form id="note-form">
@@ -34,7 +34,7 @@
       </details>
     </section>
     <section class="mio-result" aria-label="笔记预览">
-      <div class="mio-preview" id="note-preview"><img src="assets/mio-cover.jpg" alt="澪在海边露台迎风回望"><div><span>角色定稿 · 澪</span><p>生成的笔记会出现在这里。</p></div></div>
+      <div class="mio-preview" id="note-preview"><img loading="lazy" decoding="async" srcset="assets/mio-cover-small.webp 640w, assets/mio-cover.webp 1024w" sizes="(max-width: 640px) 85vw, 480px" src="assets/mio-cover.jpg" alt="澪在海边露台迎风回望"><div><span>角色定稿 · 澪</span><p>生成的笔记会出现在这里。</p></div></div>
       <div class="mio-actions" id="note-output" hidden><a id="note-download" download>下载笔记图片</a><button id="note-retry" type="button" hidden>重试归档</button></div>
       <section id="note-answer-wrap" class="mio-answer" hidden><h2>澪的回答</h2><p id="note-answer"></p></section>
     </section>

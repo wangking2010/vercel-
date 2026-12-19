@@ -651,9 +651,15 @@
       });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
+  function schedule() {
+    const net = navigator.connection;
+    if (net?.saveData || /2g/.test(net?.effectiveType || '')) {
+      window.addEventListener('pointerdown', start, { once: true, passive: true });
+      return;
+    }
+    if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 2500 });
+    else setTimeout(start, 600);
   }
+  if (document.readyState === 'complete') schedule();
+  else window.addEventListener('load', schedule, { once: true });
 })();

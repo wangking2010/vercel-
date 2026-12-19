@@ -771,6 +771,14 @@ async function handleGet(req, res, url, route) {
   }
 
   if (route === "/api/session") {
+    res.setHeader("Cache-Control", "private, no-store");
+    // Page guards need identity, not dashboard counters or storage scans.
+    if (query("view") === "identity") return json(res, {
+      user: id ? id.name : "", profile: id ? id.profile : "",
+      admin: !!id?.admin, advanced: !!id?.advanced,
+      realName: id ? id.realName : "", gender: id ? id.gender : ""
+    });
+    const [settings, network, storage] = await Promise.all([flags(), networkStatus(), storageSummary(false)]);
     return json(res, {
       user: id ? id.name : "",
       profile: id ? id.profile : "",
@@ -778,9 +786,7 @@ async function handleGet(req, res, url, route) {
       advanced: !!id?.advanced,
       realName: id ? id.realName : "",
       gender: id ? id.gender : "",
-      registration: (await flags()).registration,
-      network: await networkStatus(),
-      storage: await storageSummary(false)
+      registration: settings.registration, network, storage
     });
   }
 
