@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>用量与费用 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/usage.css">
+</head>
+<body>
+<nav class="glass">
+  <div class="logo">※ <b>椋羽</b></div>
+  <div class="menu">
+    <a href="index.html">首页</a>
+    <a href="/ai.html">AI 对话</a>
+    <a href="usage.html">用量与费用</a>
+  </div>
+  <div class="right">
+    <button class="icon-btn" data-theme-toggle>🌙</button>
+  </div>
+</nav>
+
+<main class="uc-wrap">
+  <h1>用量与费用中心</h1>
+  <p class="uc-sub">统计来自服务端全量审计记录，按北京时间结算。费用为按价格的估算，不等于实际账单；缺价的调用单独标记，不按 ¥0 计入。</p>
+
+  <div class="uc-bar-tools">
+    <label>范围 <select id="uc-scope"><option value="mine">我的</option><option value="all">全站</option></select></label>
+    <label>天数 <select id="uc-days"><option>7</option><option selected>30</option><option>90</option><option>365</option></select></label>
+    <input id="f-model" placeholder="模型（精确）">
+    <input id="f-channel" placeholder="渠道">
+    <select id="f-feature"><option value="">全部功能</option><option>chat</option><option>vibe</option><option>image</option><option>tts</option></select>
+    <select id="f-status"><option value="">全部状态</option><option>ok</option><option>error</option><option>network</option><option>incomplete</option></select>
+    <button id="f-apply" type="button">刷新</button>
+    <button id="uc-export" type="button">导出 CSV</button>
+    <span id="uc-note" class="uc-sub" style="margin:0"></span>
+  </div>
+
+  <section id="uc-cards" class="uc-cards"></section>
+
+  <div class="uc-grid">
+    <section class="uc-panel"><h2>模型消耗</h2><div id="uc-models"></div></section>
+    <section class="uc-panel"><h2>渠道分布</h2><div id="uc-channels"></div></section>
+    <section class="uc-panel"><h2>功能占比</h2><div id="uc-features"></div></section>
+    <section class="uc-panel"><h2>用户排行</h2><div id="uc-users"></div></section>
+    <section class="uc-panel" style="grid-column:1/-1"><h2>每日趋势</h2><div id="uc-trend" class="uc-trend"></div></section>
+  </div>
+  <p id="uc-unpriced" class="uc-sub"></p>
+
+  <section id="uc-admin" class="uc-panel uc-admin" hidden>
+    <h2>价格设置（站长）</h2>
+    <p class="uc-sub" id="uc-fx"></p>
+    <div class="uc-form">
+      <select id="p-builtin"></select>
+      <input id="p-model" placeholder="模型名（留空用内置）">
+      <input id="p-channel" placeholder="渠道（默认 default）" value="default">
+      <input id="p-input" placeholder="输入单价 /1M" style="width:120px">
+      <input id="p-output" placeholder="输出单价 /1M" style="width:120px">
+      <input id="p-cached" placeholder="缓存价 /1M" style="width:110px">
+      <select id="p-currency"><option>USD</option><option>CNY</option></select>
+      <button id="p-apply" type="button">保存覆盖</button>
+      <span id="p-msg" class="uc-msg"></span>
+    </div>
+    <div id="p-list"></div>
+  </section>
+</main>
+
+<script src="assets/theme.js"></script>
+<script src="assets/nav.js"></script>
+<script src="assets/usage.js"></script>
+<script>UsageCenter.init();</script>
+</body>
+</html>

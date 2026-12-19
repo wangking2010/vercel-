@@ -16,6 +16,7 @@
     { href: "home.html", label: "主页合集", re: /^\/home\.html$/, g: 0 },
     { href: "profile.html", label: "我的", re: /^\/profile\.html$/, g: 0 },
     { href: "/ai.html", label: "AI 对话", re: /^\/ai(?:\.html|\/)?$/, g: 1 },
+    { href: "usage.html", label: "用量与费用", re: /^\/usage\.html$/, g: 1 },
     { href: "image.html", label: "图片工作室", re: /^\/image\.html$/, g: 1 },
     { href: "notes.html", label: "角色笔记", re: /^\/notes(\.html)?$/, g: 1 },
     { href: "chatroom.html", label: "聊天室", re: /^\/chatroom(\.html)?$/, g: 1 },

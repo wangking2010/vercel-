@@ -12,7 +12,8 @@
 //   4. 响应头 X-Attempts 告诉前端「这次到底发了几次上游请求」
 
 import { randomUUID } from 'node:crypto';
-import { meter, usagePage } from './_lib/usage.js';
+import { meter, usagePage, usageStats, pricesPage, loadRules } from './_lib/usage.js';
+import { priceFor, fxRate } from './_lib/pricing.js';
 import { prepareAccess, aiFetch } from "./_lib/access.js";
 import { identity } from "../memory-box/lib/auth.js";
 import { getSecret } from "../memory-box/lib/secrets.js";
@@ -65,6 +66,20 @@ const TOTAL_MAX      = 55000;   // 单次回答总时长上限 55 秒，给自�
 const cached = {};            // base_url -> 已验证可用的模型
 const noEffort = new Set();   // 拒绝过 reasoning_effort 的模型
 
+// 站长价格规则进程内缓存：无服务器实例复用期间避免每次对话都读库。
+let priceCache = { at: 0, value: null };
+async function pricingContext() {
+  if (!priceCache.value || Date.now() - priceCache.at > 60000) {
+    try {
+      const overrides = await loadRules();
+      priceCache = { at: Date.now(), value: { overrides, env: process.env, fx: fxRate() } };
+    } catch {
+      priceCache = { at: Date.now(), value: { overrides: {}, env: process.env, fx: fxRate() } };
+    }
+  }
+  return priceCache.value;
+}
+
 const BAD_WORDS = /image|audio|video|embedding|tts|live|thinking|aqa|learnlm|gemma/i;
 const GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
 // GitHub Models 的模型 ID 必须带厂商前缀，裸名会直接校验失败
@@ -103,6 +118,8 @@ export default async function handler(req, res) {
 
   const mode = new URL(req.url || "/", "https://local.invalid").searchParams;
   if (mode.get('usage') === '1') return usagePage(req, res, mode);
+  if (mode.get('stats') === '1') return usageStats(req, res, mode);
+  if (mode.get('prices') === '1') return pricesPage(req, res, mode);
   if (mode.get("catalog") === "1") return sharedCatalog(req, res);
   const shared = mode.get("shared") === "1";
   const lifecycle = new AbortController();
@@ -129,7 +146,12 @@ async function runChat(access, res, signal, shared) {
   let lastErr = "";
   const requestId = randomUUID();
   res.setHeader('X-Request-Id', requestId);
-  const attemptChat = model => tryStream({ ...access, requestId, requested: requested || primary }, model, API_KEY, BASE_URL, messages, res, fast, deadline, signal, () => {
+  // 计价上下文：站长覆盖规则（进程内缓存）+ 汇率。失败时退回环境变量/内置目录，不影响对话。
+  const ctx = await pricingContext();
+  const priced = { ...access, requestId, requested: requested || primary,
+    pricing: (usage, model) => priceFor(usage, access.channel, model, ctx),
+    feature: access.feature || 'chat' };
+  const attemptChat = model => tryStream(priced, model, API_KEY, BASE_URL, messages, res, fast, deadline, signal, () => {
     res.setHeader('X-Attempts', String(++attempts));
   });
 
