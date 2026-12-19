@@ -127,7 +127,7 @@ export async function prepareAccess(req, res, { chat = false, resolveShared } = 
     if (resolveShared) {
       const messages = validateMessages(body.messages);
       const shared = await resolveShared(user, body.source, body.model);
-      return { ...shared, messages, fast: false, provider: "" };
+      return { ...shared, user, channel: body.source, messages, fast: false, provider: "" };
     }
     const cfg = body.config === undefined ? {} : body.config;
     if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) fail(400, "config 必须是对象。");
@@ -148,7 +148,7 @@ export async function prepareAccess(req, res, { chat = false, resolveShared } = 
       : "未配置可用 API Key：请填写自己的 Key，或由管理员配置 AI_API_KEY 后重新部署。");
     const messages = chat ? validateMessages(body.messages) : undefined;
     await validateDestination(parseURL(base));
-    return { apiKey, baseURL: base, provider, requested: (cfg.model || (provider === "github" ? "" : process.env.AI_MODEL) || "").replace(/^models\//, ""), fast: cfg.fast !== false, messages };
+    return { user, channel: ownKey ? 'personal' : provider || 'default', apiKey, baseURL: base, provider, requested: (cfg.model || (provider === "github" ? "" : process.env.AI_MODEL) || "").replace(/^models\//, ""), fast: cfg.fast !== false, messages };
   } catch (error) {
     const status = error.detail ? 500 : (error.status || 500);
     res.status(status).json({ ok: false, error: status < 500 ? error.message : "AI 配置服务暂时不可用。" });

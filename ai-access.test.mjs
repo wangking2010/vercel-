@@ -4,10 +4,11 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import * as crypto from "node:crypto";
 import * as net from "node:net";
+import { EventEmitter } from 'node:events';
 
 const ROOT = new URL("./", import.meta.url);
 const SESSION = "a".repeat(64);
-async function fixture(overrides = {}) {
+async function fixture(overrides = {}, audit = [], upstream, timers = setTimeout) {
   const env = {
     AI_API_KEY: "mock-server-key",
     AI_BASE_URL: "https://trusted.example/v1",
@@ -17,13 +18,15 @@ async function fixture(overrides = {}) {
   };
   const calls = [];
   const context = vm.createContext({
-    process: { env }, Buffer, URL, AbortController, AbortSignal, setTimeout, clearTimeout, setInterval, clearInterval,
+    process: { env }, Buffer, URL, AbortController, AbortSignal, setTimeout: timers, clearTimeout, setInterval, clearInterval,
     fetch: async (url, options = {}) => {
       const href = String(url);
       // 记忆宝登录态校验走 Supabase REST，这里固定成“已登录 tester”
       if (href.includes("/rest/v1/mb_sessions")) return new Response(JSON.stringify([{ token: SESSION, name: "tester" }]));
       if (href.includes("/rest/v1/mb_users")) return new Response(JSON.stringify([{ name: "tester", profile: "tester-1", admin: false, advanced: false, disabled: false }]));
+      if (href.includes('/rest/v1/mb_meta') && options.method === 'POST') audit.push(JSON.parse(options.body));
       if (href.includes("/rest/v1/")) return new Response("[]");
+      if (upstream) return upstream(options.body ? JSON.parse(options.body) : null, options, href);
       calls.push({ url, options });
       assert.equal(options.redirect, "error", "所有 AI 请求都必须禁止重定向");
       if (String(url).endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "test-model" }] }));
@@ -55,19 +58,77 @@ async function fixture(overrides = {}) {
   await check.evaluate();
   return {
     calls, context,
-    async invoke(endpoint, { auth = SESSION, body, method = "POST", headers = {} } = {}) {
+    async invoke(endpoint, { auth = SESSION, body, method = "POST", headers = {}, onWrite } = {}) {
       const req = { url: endpoint === "chat" ? "/api/chat" : "/api/ops?__p=check", method, headers: { ...(auth ? { authorization: "Bearer " + auth } : {}), ...headers }, body: body === undefined ? { config: { model: "test-model" }, messages: [{ role: "user", content: "你好" }] } : body };
-      const res = {
+      const res = Object.assign(new EventEmitter(), {
         statusCode: 200, headers: {}, chunks: [],
         status(code) { this.statusCode = code; return this; },
         setHeader(name, value) { this.headers[name] = value; },
         json(value) { this.data = value; return this; },
-        write(value) { this.chunks.push(String(value)); }, end() { this.ended = true; }
-      };
+        write(value) { this.chunks.push(String(value)); onWrite?.(this); }, end() { this.ended = this.writableEnded = true; }
+      });
       await (endpoint === "chat" ? chat : check).namespace.default(req, res);
       return res;
     }
   };
+}
+
+test('聊天审计：上游不接受 usage 选项时兼容重试，逐次计量', async () => {
+  const rows = [];
+  const f = await fixture({AI_PRICES_CNY: '{"default:test-model":{"input":1,"output":2}}'}, rows, body =>
+    body.stream_options ? new Response('unsupported stream_options', {status:400}) :
+      new Response('data: {"usage":{"prompt_tokens":100,"completion_tokens":20}}\n\ndata: [DONE]\n\n'));
+  const r = await f.invoke('chat');
+  assert.equal(r.statusCode,200); assert.equal(rows.length,2);
+  assert.equal(rows[0].v.status,'retry-400'); assert.equal(rows[0].v.cny,null);
+  assert.equal(rows[1].v.total,120); assert.equal(rows[1].v.cny,0.00014);
+  assert.equal(r.headers['X-Attempts'], '2');
+  assert.ok(rows.every(({v}) => v.request_id === r.headers['X-Request-Id']));
+  assert.notEqual(rows[0].v.attempt_id, rows[1].v.attempt_id);
+});
+
+test('模型回退保持请求关联，实际模型独立计价，429 不再重试', async () => {
+  const rows = [];
+  const f = await fixture({AI_PRICES_CNY: '{"default:resolved-v2":{"input":2,"output":1}}'}, rows, body => {
+    if (body.model === 'test-model') return new Response('missing', {status:404});
+    return new Response('data: {"model":"resolved-v2","usage":{"input_tokens":20,"output_tokens":10}}\n\ndata: [DONE]\n\n');
+  });
+  const r = await f.invoke('chat');
+  assert.equal(r.headers['X-Attempts'], '2');
+  assert.deepEqual(rows.map(({v}) => v.request_id), Array(2).fill(r.headers['X-Request-Id']));
+  assert.equal(rows[1].v.requested_model, 'test-model');
+  assert.equal(rows[1].v.attempted_model, 'gemini-flash-latest');
+  assert.equal(rows[1].v.actual_model, 'resolved-v2');
+  assert.equal(rows[1].v.cost_cny_pico, '50000000');
+  const quota = [];
+  const q = await fixture({}, quota, () => new Response('private upstream body', {status:429}));
+  assert.equal((await q.invoke('chat')).statusCode, 429);
+  assert.equal(quota.length, 1);
+});
+
+for (const reason of ['cancelled', 'idle', 'timeout', 'network']) {
+  test(`流式 ${reason} 只记一次且不切模型`, async () => {
+    const rows = [];
+    let outerSignal;
+    const f = await fixture({}, rows, (_, {signal}) => {
+      outerSignal = signal;
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(Buffer.from('data: {"choices":[{"delta":{"content":"OK"}}]}\n\n'));
+          signal.addEventListener('abort', () => controller.error(signal.reason), {once:true});
+        },
+        pull(controller) { if (reason === 'network') controller.error(new Error('network down')); }
+      }));
+    }, (fn, ms) => setTimeout(fn, (reason === 'idle' && ms === 20000) || (reason === 'timeout' && ms > 50000) ? 5 : ms));
+    const r = await f.invoke('chat', {onWrite(res) {
+      if (reason === 'cancelled') { res.destroyed = true; res.emit('close'); }
+    }});
+    assert.equal(r.headers['X-Attempts'], '1');
+    assert.equal(rows.length, 1); assert.equal(rows[0].v.status, reason);
+    assert.equal(outerSignal.aborted, true);
+    assert.equal(!!r.ended, reason !== 'cancelled');
+    assert.equal(rows[0].v.total_tokens, null);
+  });
 }
 
 for (const endpoint of ["chat", "check"]) {
