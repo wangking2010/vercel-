@@ -1,0 +1,113 @@
+{
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 60
+    }
+  },
+  "redirects": [
+    { "source": "/openwebui", "destination": "/ai.html", "permanent": false },
+    { "source": "/openwebui/", "destination": "/ai.html", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/sealed", "destination": "/pages/sealed/index.html" },
+    { "source": "/sealed/", "destination": "/pages/sealed/index.html" },
+    { "source": "/api/relics", "destination": "/api/ops?__p=relics" },
+    {
+      "source": "/site/:path*",
+      "destination": "/api/rawsite/:path*"
+    },
+    {
+      "source": "/api/tts",
+      "destination": "/api/chat?tts=1"
+    },
+    {
+      "source": "/api/mb/:a/:b",
+      "destination": "/api/mb/deep?__p=:a/:b"
+    },
+    {
+      "source": "/api/check",
+      "destination": "/api/ops?__p=check"
+    },
+    {
+      "source": "/api/wake",
+      "destination": "/api/ops?__p=wake"
+    },
+    {
+      "source": "/api/gamecloud",
+      "destination": "/api/ops?__p=gamecloud"
+    },
+    {
+      "source": "/api/gamecloud/:action",
+      "destination": "/api/ops?__p=gamecloud/:action"
+    },
+    {
+      "source": "/memory",
+      "destination": "/memory/index.html"
+    },
+    {
+      "source": "/memory/",
+      "destination": "/memory/index.html"
+    },
+    {
+      "source": "/chatroom",
+      "destination": "/chatroom.html"
+    },
+    {
+      "source": "/chatroom/",
+      "destination": "/chatroom.html"
+    },
+    {
+      "source": "/ai",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/ai/",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/chat.html",
+      "destination": "/ai.html"
+    },
+    {
+      "source": "/wiki",
+      "destination": "/wiki.html"
+    },
+    {
+      "source": "/wiki/",
+      "destination": "/wiki.html"
+    },
+    {
+      "source": "/wiki/:path*",
+      "destination": "/wiki.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/memory/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/memory/pdfjs/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/memory/pdfjs/(.*)\\.mjs",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        }
+      ]
+    }
+  ]
+}

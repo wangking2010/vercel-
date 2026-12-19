@@ -1,0 +1,16 @@
+# 忆溯 Anamnesis - Vercel Python Serverless 依赖
+# Flask 应用本体
+flask>=3.0
+waitress>=3.0
+beautifulsoup4>=4.12.0
+Pillow>=10.4
+fsrs>=6.0,<7
+jsonschema>=4.23
+nltk==3.9.2
+mdict-utils>=1.0.0
+
+# PostgreSQL 连接（Supabase transaction pooler）
+psycopg[binary]>=3.1
+
+# AI 功能（若用站点服务端 Key 则需要；可按需移除）
+openai>=1.0.0

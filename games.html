@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网站集成 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css">
+<script src="assets/mb-auth.js"></script>
+<script src="assets/guard.js"></script>
+<script>
+  try {
+    var u = JSON.parse(localStorage.getItem("ui_prefs_v1")) || {};
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = u.theme || (dark ? "dark" : "light");
+    if (u.font) document.documentElement.style.setProperty("--fs", u.font + "px");
+  } catch (e) {}
+</script>
+</head>
+<body>
+
+<nav class="glass">
+  <div class="logo">※ <b>椋羽</b></div>
+  <div class="menu">
+    <a href="index.html">首页</a>
+    <a href="wiki">📚 维基阅读</a>
+    <a href="games.html" style="color:var(--accent)">网站集成</a>
+    <a href="memory/">记忆宝</a>
+    <a href="index.html#notes">笔记</a>
+    <a href="index.html#contact">联系</a>
+  </div>
+  <div class="right">
+    <button class="icon-btn" data-theme-toggle>🌙</button>
+    <a class="icon-btn" href="/ai.html" style="text-decoration:none">AI 对话</a>
+  </div>
+</nav>
+
+<main class="wrap">
+  <header style="padding:46px 0 4px">
+    <div style="font-family:var(--font-ui);color:var(--accent);letter-spacing:6px;font-size:13px;margin-bottom:10px">SITE DIRECTORY · 网站集成</div>
+    <h1 style="font-family:var(--font-ui);letter-spacing:5px;font-size:clamp(26px,4.4vw,38px);line-height:1.4">网站集成</h1>
+    <p style="color:var(--muted);font-size:15px;margin-top:10px;line-height:1.85">
+      从洛谷用户主页和日常收集里整理出来的 <b id="game-count" style="color:var(--accent)">0</b> 个网站与娱乐入口，全部在新标签页打开。
+      分类只是大致归类，有的站点没那么好归类。
+    </p>
+  </header>
+
+  <input class="search" id="q" placeholder="搜索：扫雷 沙盒 florr Minecraft 模拟器…">
+
+  <section id="recent-games" class="reveal on" hidden>
+    <div class="sec-head"><h2>最近玩过</h2><span class="rule"></span><span class="more">最多保留 6 个</span></div>
+    <div id="recent-grid" class="card-grid"></div>
+  </section>
+
+  <section id="life-rank" class="reveal on">
+    <div class="sec-head"><h2>人生重开 · 排行榜</h2><span class="rule"></span><span class="more">全站玩家 · 按总评</span></div>
+    <div class="panel" id="life-rank-body" style="padding:14px 18px;color:var(--muted);font-size:14px">加载排行榜…</div>
+  </section>
+
+  <div id="cats"></div>
+</main>
+
+<footer>用 <span class="heart">♥</span> 和一点强迫症做成 · 托管于 Vercel</footer>
+
+<script src="assets/theme.js"></script>
+<script src="assets/fx.js" defer></script>
+<script>
+const GAMES = [
+  { cat: "本站自制", name: "人生重开模拟器", url: "pages/life-restart/view/index.html", desc: "抽天赋、分配属性、模拟一生 · 登录后成绩进全站排行榜", rank: true },
+  { cat: "本站自制", name: "1% 造物主", url: "pages/creator/index.html", desc: "文字冒险：改写现实，一点一点夺取世界" },
+  { cat: "本站自制", name: "灰雾档案馆 · 封印物合成器", url: "pages/sealed/index.html", desc: "查阅非凡途径、恩赐与灵界生物，用小站 AI 创作封印物，分享公开档案" },
+  { cat: "本站自制", name: "造物竞技场 · 试验版", url: "pages/arena/index.html", desc: "自由书写造物法则，挑战首领，由独立 AI 裁决因果冲突 · 小站账号云存档" },
+  { cat: "本站自制", name: "卡牌冒险者·续", url: "games/cav2/index.html", desc: "自托管 · 用小站账号登录，云存档跟着账户走" },
+  { cat: "摸鱼小游戏", name: "扫雷", url: "https://www.minesweeper.cn/", desc: "经典扫雷，左键挖格右键插旗" },
+  { cat: "摸鱼小游戏", name: "小游戏合集（hullqin）", url: "https://game.hullqin.cn/", desc: "几十个小游戏一站全有，还带 UNO" },
+  { cat: "摸鱼小游戏", name: "不涉颓的小游戏", url: "https://namerena.github.io", desc: "洛谷老哥自己做的小游戏合集" },
+  { cat: "摸鱼小游戏", name: "不涉颓的小游戏 II", url: "https://assets.codeforces.com/files/56ff21637146a30d/game.html", desc: "Codeforces 资源站上的那一个" },
+  { cat: "摸鱼小游戏", name: "沙子沙盒 Sandspiel", url: "https://sandspiel.club/", desc: "撒沙、烧火、放水，物理沙盒" },
+  { cat: "摸鱼小游戏", name: "考拉放大 KoalaToTheMax", url: "https://koalastothemax.com/", desc: "鼠标划过去，圆圈越切越小" },
+  { cat: "摸鱼小游戏", name: "是人吗（图灵测试）", url: "https://www.anyanygame.com/turing-test", desc: "判断对面是真人还是 AI" },
+  { cat: "摸鱼小游戏", name: "信任的进化", url: "https://dccxi.com/trust/", desc: "博弈论小游戏，囚徒困境可视化" },
+  { cat: "摸鱼小游戏", name: "冬日绘板", url: "https://paintboard.ayakacraft.com/", desc: "大家一起画的像素画布" },
+  { cat: "摸鱼小游戏", name: "Theresmore", url: "https://theresmoregame.g8hh.com.cn/", desc: "文字放置类，挂机也能玩" },
+  { cat: "摸鱼小游戏", name: "ruarua 挂机站", url: "https://ruarua.ru", desc: "挂机小游戏集合" },
+  { cat: "摸鱼小游戏", name: "Lessgames", url: "https://lessgames.com/", desc: "极简风格的小游戏" },
+
+  { cat: "OI 主题梗游戏", name: "OI 重开模拟器", url: "https://molmin.github.io/oi-remake-game/", desc: "从零开始的 OI 生涯" },
+  { cat: "OI 主题梗游戏", name: "OI 训练器", url: "https://seve42.github.io/OItrainer/game.html", desc: "模拟刷题训练过程" },
+  { cat: "OI 主题梗游戏", name: "OJ 维护模拟器", url: "https://chenzheaya.github.io/OnlineJudgeMaintainerSimulator/", desc: "当一次 OJ 管理员" },
+  { cat: "OI 主题梗游戏", name: "文化课模拟器", url: "https://paperzym.github.io/whk/", desc: "竞赛生的文化课日常" },
+  { cat: "OI 主题梗游戏", name: "CCF 大模拟", url: "https://joshuaurora.github.io/CCF/DZD_Simulator.html", desc: "把“大模拟”做成真游戏" },
+  { cat: "OI 主题梗游戏", name: "Ordinal Markup（抽象数学）", url: "https://patcailmemer.github.io/Ordinal-Markup/", desc: "序数增长类放置，已停更" },
+  { cat: "OI 主题梗游戏", name: "bj8z 的游戏站", url: "https://bj8z.zeabur.app/", desc: "又一个选手做的网页游戏" },
+
+  { cat: "IO 对战与联机", name: "florr.io", url: "https://florr.io/", desc: "打怪收集花瓣，越战越强" },
+  { cat: "IO 对战与联机", name: "kirka.io", url: "https://kirka.io/", desc: "方块风 FPS 网页射击" },
+  { cat: "IO 对战与联机", name: "kiomet（小蚂蚁战争）", url: "https://kiomet.com/", desc: "抢地盘实时策略" },
+  { cat: "IO 对战与联机", name: "Poki 小游戏平台", url: "https://poki.com/zh", desc: "上千个小游戏，中文界面" },
+  { cat: "IO 对战与联机", name: "MiniTokyo 3D 迷宫", url: "https://minitokyo3d.com/", desc: "第一人称 3D 迷宫跑图" },
+  { cat: "IO 对战与联机", name: "Chess.com", url: "https://chess.com", desc: "在线国际象棋" },
+  { cat: "IO 对战与联机", name: "童年游戏合集（CCW）", url: "https://www.ccw.site/detail/64e044e3643c702a2d97553c", desc: "别人复刻的小时候的游戏" },
+
+  { cat: "Minecraft 相关", name: "MC 网页版", url: "https://b.mc.js.cool/", desc: "浏览器里直接进服务器" },
+  { cat: "Minecraft 相关", name: "mc.smgoro.com", url: "https://mc.smgoro.com", desc: "另一个网页 MC 服" },
+  { cat: "Minecraft 相关", name: "hellomc 联机", url: "https://hellomc.rth1.xyz/ai.html", desc: "小组联机用的 MC 服务" },
+  { cat: "Minecraft 相关", name: "craft.murasame.site", url: "https://craft.murasame.site/", desc: "个人 MC 服主页" },
+
+  { cat: "游戏资料与工具", name: "原神 HoneyHunter", url: "https://gensh.honeyhunterworld.com", desc: "角色、武器、圣遗物数据" },
+  { cat: "游戏资料与工具", name: "星穹铁道 HoneyHunter", url: "https://starrail.honeyhunterworld.com", desc: "星铁数据站" },
+  { cat: "游戏资料与工具", name: "绝区零 HoneyHunter", url: "https://zzz.honeyhunterworld.com", desc: "绝区零数据站" },
+  { cat: "游戏资料与工具", name: "冰与火之舞 ADOFAI", url: "https://indienova.com/corp/adofai", desc: "节奏游戏介绍与购买页" },
+
+  { cat: "洛谷与算法", name: "洛谷首页", url: "https://www.luogu.com.cn/", desc: "做题、比赛、讨论的主入口" },
+  { cat: "洛谷与算法", name: "洛谷题库", url: "https://www.luogu.com.cn/problem/list", desc: "按难度筛选题目" },
+  { cat: "洛谷与算法", name: "洛谷每日一题", url: "https://www.luogu.com.cn/daily", desc: "每天一道，保持手感" },
+  { cat: "洛谷与算法", name: "洛谷比赛", url: "https://www.luogu.com.cn/contest/list", desc: "每周联赛与模拟赛" },
+  { cat: "洛谷与算法", name: "洛谷题单", url: "https://www.luogu.com.cn/training/list", desc: "成体系的练习路线" },
+  { cat: "洛谷与算法", name: "洛谷题解", url: "https://www.luogu.com.cn/discuss", desc: "题解与讨论区" },
+  { cat: "洛谷与算法", name: "洛谷博客", url: "https://www.luogu.com.cn/blog", desc: "竞赛学习笔记" },
+  { cat: "洛谷与算法", name: "洛谷剪贴板", url: "https://www.luogu.com.cn/paste", desc: "临时存代码" },
+  { cat: "洛谷与算法", name: "洛谷讨论区", url: "https://www.luogu.com.cn/discuss", desc: "灌水与提问" },
+  { cat: "洛谷与算法", name: "OI Wiki", url: "https://oi-wiki.org/", desc: "算法竞赛百科" },
+  { cat: "洛谷与算法", name: "cppreference", url: "https://en.cppreference.com/w/cpp", desc: "C++ 标准库手册" },
+  { cat: "洛谷与算法", name: "AtCoder", url: "https://atcoder.jp/", desc: "日本算法竞赛平台" },
+  { cat: "洛谷与算法", name: "Codeforces", url: "https://codeforces.com/", desc: "全球算法竞赛平台" },
+  { cat: "洛谷与算法", name: "力扣", url: "https://leetcode.cn/", desc: "面试算法题" },
+  { cat: "洛谷与算法", name: "我的论坛", url: "https://qwwq.flarum.cloud/", desc: "长期讨论与灌水" }
+];
+
+document.getElementById("game-count").textContent = GAMES.length;
+
+const catsBox = document.getElementById("cats");
+const RECENT_KEY = "recent_games_v1";
+const gameByUrl = new Map(GAMES.map(g => [g.url, g]));
+let recentUrls = [];
+try {
+  const stored = JSON.parse(localStorage.getItem(RECENT_KEY));
+  if (Array.isArray(stored)) {
+    recentUrls = [...new Set(stored.filter(url => typeof url === "string" && gameByUrl.has(url)))].slice(0, 6);
+  }
+} catch (_) {}
+
+function rememberGame(game) {
+  if (gameByUrl.get(game.url) !== game) return;
+  recentUrls = [game.url, ...recentUrls.filter(url => url !== game.url)].slice(0, 6);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentUrls)); } catch (_) {}
+  // 等链接默认跳转完成后再更新，避免移除正在被点击的最近条目。
+  setTimeout(renderRecent, 0);
+}
+
+function gameCard(g) {
+  const a = document.createElement("a");
+  a.className = "gcard";
+  a.href = g.url;
+  const external = /^https?:\/\//.test(g.url);
+  if (external) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  const name = document.createElement("div");
+  name.className = "gname";
+  name.textContent = g.name;
+  const desc = document.createElement("div");
+  desc.className = "gdesc";
+  desc.textContent = g.desc + " · " + (external ? g.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "本站页面");
+  a.append(name, desc);
+  a.addEventListener("click", () => rememberGame(g));
+  a.addEventListener("auxclick", e => { if (e.button === 1) rememberGame(g); });
+  return a;
+}
+
+function renderRecent() {
+  const grid = document.getElementById("recent-grid");
+  grid.replaceChildren();
+  recentUrls.forEach(url => grid.appendChild(gameCard(gameByUrl.get(url))));
+  document.getElementById("recent-games").hidden = !recentUrls.length;
+}
+
+function render(keyword) {
+  const kw = (keyword || "").trim().toLowerCase();
+  const hit = GAMES.filter(g =>
+    !kw ||
+    g.name.toLowerCase().includes(kw) ||
+    g.desc.toLowerCase().includes(kw) ||
+    g.cat.toLowerCase().includes(kw) ||
+    g.url.toLowerCase().includes(kw)
+  );
+
+  catsBox.replaceChildren();
+  if (!hit.length) {
+    const empty = document.createElement("div");
+    empty.className = "panel";
+    empty.style.color = "var(--muted)";
+    empty.textContent = "没找到相关的游戏，换个词试试。";
+    catsBox.appendChild(empty);
+    return;
+  }
+
+  const order = [];
+  hit.forEach(g => { if (!order.includes(g.cat)) order.push(g.cat); });
+
+  order.forEach(cat => {
+    const items = hit.filter(g => g.cat === cat);
+    const sec = document.createElement("section");
+    sec.className = "reveal on";
+    const head = document.createElement("div");
+    head.className = "sec-head";
+    const title = document.createElement("h2");
+    title.textContent = cat;
+    const rule = document.createElement("span");
+    rule.className = "rule";
+    const count = document.createElement("span");
+    count.className = "more";
+    count.textContent = items.length + " 个";
+    head.append(title, rule, count);
+    const grid = document.createElement("div");
+    grid.className = "card-grid";
+    items.forEach(g => grid.appendChild(gameCard(g)));
+    sec.append(head, grid);
+    catsBox.appendChild(sec);
+  });
+}
+
+document.getElementById("q").addEventListener("input", e => render(e.target.value));
+renderRecent();
+render("");
+
+// 人生重开排行榜（公开可读，未登录也能看）
+(async function loadLifeRank(){
+  const box = document.getElementById("life-rank-body");
+  try {
+    const url = (window.MB && MB.BASE) ? (MB.BASE + "/game-scores?game=life-restart&limit=10") : "/api/mb/game-scores?game=life-restart&limit=10";
+    const res = await fetch(url, { headers: (window.MB && MB.token()) ? { Authorization: "Bearer " + MB.token() } : {} });
+    const data = await res.json();
+    const list = data.list || [];
+    if (!list.length) { box.innerHTML = '还没有人上榜，<a href="pages/life-restart/view/index.html">去玩一局</a> 当第一名吧～'; return; }
+    const medal = i => ["🥇","🥈","🥉"][i] || (i+1);
+    const rows = list.map((r,i)=>`<tr${(data.me&&r.name===data.me)?' style="background:rgba(127,127,127,.12)"':''}>
+      <td style="padding:6px 10px;text-align:right">${medal(i)}</td>
+      <td style="padding:6px 10px">${escapeHtml2(r.display||r.name)}</td>
+      <td style="padding:6px 10px;text-align:right"><b>${r.score}</b></td>
+      <td style="padding:6px 10px">${escapeHtml2(r.judge||'')}</td>
+      <td style="padding:6px 10px;text-align:right">${r.age}岁</td></tr>`).join("");
+    box.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px">
+      <thead><tr style="opacity:.6;font-size:12px"><th style="text-align:right;padding:6px 10px">#</th><th style="padding:6px 10px;text-align:left">玩家</th><th style="text-align:right;padding:6px 10px">总评</th><th style="padding:6px 10px;text-align:left">评价</th><th style="text-align:right;padding:6px 10px">享年</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div style="margin-top:10px"><a href="pages/life-restart/view/index.html" style="color:var(--accent);text-decoration:none">进入游戏 →</a></div>`;
+  } catch(e) {
+    box.textContent = "排行榜暂时不可用：" + (e.message || "未知错误");
+  }
+  function escapeHtml2(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+})();
+</script>
+
+<script src="assets/nav.js"></script>
+</body>
+</html>

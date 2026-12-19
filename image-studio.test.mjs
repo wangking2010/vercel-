@@ -1,0 +1,219 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+test('图片保存用字符串账号，签名与确认沿用同一会话', async () => {
+  const script = await readFile(new URL('./assets/image-studio.js', import.meta.url), 'utf8');
+  const save = script.slice(script.indexOf('  function safeName('), script.indexOf('  /* ---------------- 密钥'));
+  const calls = [];
+  let listener;
+  let sessionToken = 'original';
+  let changed = false;
+  const blob = new Blob(['test'], { type: 'image/png' });
+  const context = vm.createContext({
+    $: () => ({ addEventListener: (_, fn) => { listener = fn; } }),
+    current: { id: 'test', blob, prompt: '测试' }, saved: new Set(), saving: false,
+    status() {}, updateControls() {}, EXT: { 'image/png': 'png' }, token: 'original',
+    verifySession() { if (sessionToken !== 'original') throw new Error('会话已切换'); },
+    window: { MB: { session: async () => { if (changed) sessionToken = 'other'; return { user: 'test-user' }; },
+      api: async (path, options) => { calls.push([path, options]); return { upload: '/ticket', ticket: 'test' }; } } },
+    fetch: async (path, options) => { calls.push([path, options]); return { ok: true }; }
+  });
+  vm.runInContext(save, context);
+  await listener();
+  assert.deepEqual(calls.map(([path]) => path), ['/upload/sign', '/ticket', '/upload/commit']);
+  assert.match(calls[0][1].json.path, /^\/users\/test-user\/图片工作室\//);
+  assert.equal(calls[2][1].json.path, calls[0][1].json.path);
+  assert.equal(calls[2][1].headers.Authorization, 'Bearer original');
+  assert.equal(calls[1][1].body, blob);
+  context.saved.clear();
+  calls.length = 0;
+  changed = true;
+  await listener();
+  assert.equal(calls.length, 0);
+});
+
+process.env.SUPABASE_URL = 'https://db.test';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service';
+process.env.MB_SECRET_KEY = 'unit-test-secret-key';
+delete process.env.AI_IMAGE_API_KEY;
+delete process.env.AI_IMAGE_BASE_URL;
+
+const { default: handler } = await import('./api/images.js');
+
+const png = Buffer.from('89504e470d0a1a0a', 'hex');
+const token = c => `Bearer ${c.repeat(64)}`;
+
+async function call(method, authorization, body, url = '/api/images') {
+  const res = {
+    statusCode: 200,
+    headers: {},
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    end(data) { this.data = data; }
+  };
+  await handler({ method, headers: { authorization }, body, url }, res);
+  return res;
+}
+
+function json(data) { return Response.json(data); }
+
+test('免密钥通道可用、密钥永不回传、只有管理员能改密钥', async t => {
+  const secrets = new Map();
+  const prefs = new Map();
+  const upstream = [];
+
+  t.mock.method(globalThis, 'fetch', async (address, opts = {}) => {
+    const u = new URL(address);
+    const eq = k => u.searchParams.get(k)?.slice(3);
+    const path = u.pathname;
+
+    if (path.endsWith('/mb_sessions')) {
+      const who = { a: 'alice', b: 'bob', c: 'carol' }[eq('token')[0]] || 'bob';
+      return json([{ name: who, token: eq('token') }]);
+    }
+    if (path.endsWith('/mb_users')) {
+      const name = eq('name');
+      return json([{ name, profile: `${name}-prof`, admin: name === 'alice', disabled: false }]);
+    }
+    if (path.endsWith('/mb_secrets')) {
+      if (opts.method === 'POST') {
+        const row = JSON.parse(opts.body);
+        secrets.set(row.name, row);
+        return new Response(null, { status: 204 });
+      }
+      if (opts.method === 'DELETE') { secrets.clear(); return new Response(null, { status: 204 }); }
+      const row = secrets.get(eq('name'));
+      return json(row ? [{ provider: row.provider, secret: row.secret, updated_at: null }] : []);
+    }
+    if (path.endsWith('/mb_prefs')) {
+      if (opts.method === 'POST') {
+        const row = JSON.parse(opts.body);
+        prefs.set(row.name + '|' + row.k, row.v);
+        return new Response(null, { status: 204 });
+      }
+      const key = eq('name') + '|' + eq('k');
+      return json(prefs.has(key) ? [{ v: prefs.get(key) }] : []);
+    }
+    if (u.host === 'image.pollinations.ai') {
+      upstream.push(path);
+      if (path === '/models') return json(['flux', 'turbo']);
+      return new Response(png, { status: 200, headers: { 'Content-Type': 'image/png' } });
+    }
+    if (u.host === 'image.test') {
+      upstream.push(path);
+      assert.equal(opts.headers.Authorization, 'Bearer sk-live');
+      if (path.endsWith('/models')) return json({ data: [{ id: 'img-a' }, { id: 'img-b' }] });
+      return json({ data: [{ b64_json: png.toString('base64') }] });
+    }
+    assert.fail(`unexpected ${u.origin}${path}`);
+  });
+
+  // 未登录
+  assert.equal((await call('GET')).statusCode, 401);
+
+  // 免密钥模式：所有登录用户都能生成
+  const status = await call('GET', token('b'));
+  const state = JSON.parse(status.data);
+  assert.equal(state.free, true);
+  assert.equal(state.canGenerate, true);
+  assert.equal(state.canEditKey, true);
+  assert.equal(JSON.stringify(state).includes('sk-'), false);
+
+  const made = await call('POST', token('b'), { prompt: '狐狸', size: '1024x1024' });
+  assert.equal(made.statusCode, 200);
+  assert.equal(made.headers['content-type'], 'image/png');
+  assert.ok(Buffer.from(made.data).equals(png));
+
+  // 每日 5 次上限
+  for (let i = 0; i < 4; i++) assert.equal((await call('POST', token('b'), { prompt: 'p' + i })).statusCode, 200);
+  assert.equal((await call('POST', token('b'), { prompt: 'six' })).statusCode, 429);
+
+  // bob（非管理员）首次配置密钥是允许的
+  const saved = await call('POST', token('b'), { action: 'key', key: 'sk-live', base: 'https://image.test' });
+  assert.equal(saved.statusCode, 200);
+  assert.deepEqual(JSON.parse(saved.data).models, ['img-a', 'img-b']);
+  assert.ok(secrets.has('image'));
+
+  // 配置后：其他普通用户不能再改，配置者本人和管理员可以
+  assert.equal((await call('POST', token('c'), { action: 'key', key: 'sk-hack' })).statusCode, 403);
+  assert.equal((await call('POST', token('b'), { action: 'key', key: 'sk-live' })).statusCode, 200);
+  assert.equal((await call('POST', token('a'), { action: 'key', key: 'sk-live', base: 'https://image.test' })).statusCode, 200);
+
+  // 配置后走付费通道，且模型可选
+  const paid = await call('POST', token('c'), { prompt: '图', model: 'img-b' });
+  assert.equal(paid.statusCode, 200);
+  assert.equal(decodeURIComponent(paid.headers['x-image-model']), 'img-b');
+  assert.equal(paid.headers['x-image-source'], 'key');
+
+  // 参考图在付费模式下可用
+  assert.equal((await call('POST', token('c'), { prompt: '改', reference: png.toString('base64') })).statusCode, 200);
+
+  // 状态里依旧不含密钥明文
+  const after = await call('GET', token('a'));
+  assert.equal(JSON.parse(after.data).free, false);
+  assert.equal(after.data.includes('sk-live'), false);
+});
+
+test('模型名做了白名单校验，非法值不会进上游请求', async t => {
+  t.mock.method(globalThis, 'fetch', async (address, opts = {}) => {
+    const u = new URL(address);
+    const eq = k => u.searchParams.get(k)?.slice(3);
+    if (u.pathname.endsWith('/mb_sessions')) return json([{ name: 'bob', token: eq('token') }]);
+    if (u.pathname.endsWith('/mb_users')) return json([{ name: 'bob', profile: 'bob-prof', admin: false }]);
+    if (u.pathname.endsWith('/mb_secrets')) return json([]);
+    if (u.pathname.endsWith('/mb_prefs')) {
+      if (opts.method === 'POST') return new Response(null, { status: 204 });
+      return json([]);
+    }
+    if (u.host === 'image.pollinations.ai') {
+      if (u.pathname === '/models') return json(['flux']);
+      return new Response(png, { status: 200, headers: { 'Content-Type': 'image/png' } });
+    }
+    assert.fail('unexpected ' + u.href);
+  });
+
+  const res = await call('POST', token('b'), { prompt: 'x', model: '../../../etc/passwd' });
+  assert.equal(res.statusCode, 200);
+  assert.equal(decodeURIComponent(res.headers['x-image-model']), 'flux');
+});
+
+test('上游把图放在别的 CDN 域名也能取回，内网地址仍然被拦', async t => {
+  const secrets = new Map();
+  let mode = 'cdn';
+  t.mock.method(globalThis, 'fetch', async (address, opts = {}) => {
+    const u = new URL(address);
+    const eq = k => u.searchParams.get(k)?.slice(3);
+    if (u.pathname.endsWith('/mb_sessions')) return json([{ name: 'dora', token: eq('token') }]);
+    if (u.pathname.endsWith('/mb_users')) return json([{ name: 'dora', profile: 'p', admin: true }]);
+    if (u.pathname.endsWith('/mb_secrets')) {
+      if (opts.method === 'POST') { const row = JSON.parse(opts.body); secrets.set(row.name, row); return new Response(null, { status: 204 }); }
+      if (opts.method === 'DELETE') { secrets.clear(); return new Response(null, { status: 204 }); }
+      const row = secrets.get(eq('name'));
+      return json(row ? [{ provider: row.provider, secret: row.secret, updated_at: null }] : []);
+    }
+    if (u.pathname.endsWith('/mb_prefs')) {
+      if (opts.method === 'POST') return new Response(null, { status: 204 });
+      return json([]);
+    }
+    if (u.host === 'image.test') {
+      if (u.pathname.endsWith('/models')) return json({ data: [{ id: 'img-a' }] });
+      const url = mode === 'cdn' ? 'https://cdn.relay-cdn.com/out/a.png' : 'https://127.0.0.1/a.png';
+      return json({ data: [{ url }] });
+    }
+    if (u.host === 'cdn.relay-cdn.com') return new Response(png, { status: 200, headers: { 'Content-Type': 'image/png' } });
+    assert.fail('unexpected ' + u.href);
+  });
+
+  const saved = await call('POST', token('d'), { action: 'key', key: 'sk-live', base: 'https://image.test' });
+  assert.equal(saved.statusCode, 200);
+
+  const ok = await call('POST', token('d'), { prompt: '猫' });
+  assert.equal(ok.statusCode, 200);
+  assert.ok(Buffer.from(ok.data).equals(png));
+
+  mode = 'internal';
+  const blocked = await call('POST', token('d'), { prompt: '猫' });
+  assert.equal(blocked.statusCode, 502);
+  assert.match(JSON.parse(blocked.data).error, /内网或 IP/);
+});
