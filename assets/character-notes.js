@@ -438,11 +438,15 @@ function start() {
         if (i % 2 === 0 || mood === "memo") keys.add(mood);
       });
       const entries = await Promise.all([...keys].map(async key => {
-        try {
-          const res = await fetch(ASSETS + key + ".png");
-          if (!res.ok) throw new Error("素材不可用");
-          return [key, await decode(await res.blob())];
-        } catch (_) { return [key, null]; }
+        for (const ext of ['.webp', '.png']) {
+          try {
+            const res = await fetch(ASSETS + key + ext);
+            if (!res.ok) continue;
+            const image = await decode(await res.blob());
+            if (image) return [key, image];
+          } catch (_) { /* Older clients can still use the original PNG. */ }
+        }
+        return [key, null];
       }));
       const stickers = new Map(entries), paper = stickers.get("paper");
       if (entries.some(([, image]) => !image)) notices.push("部分素材未加载，已改用基础样式");

@@ -56,7 +56,7 @@ test('澪手账：纯贴图不请求生图；插画先于文字且失败不归�
       COVER: 'assets/mio-cover.jpg', ASSETS: 'assets/mio-scrapbook/', Blob, URL, Image: class {},
       crypto: { randomUUID: () => '12345678-1234-1234-1234-123456789012' },
       bitmap: async () => ({ close() {} }), fileData: async () => 'data:image/jpeg;base64,Zm9v',
-      fetch: async path => ({ ok: true, blob: async () => new Blob([path]) }),
+      fetch: async path => ({ ok: !path.endsWith('paper.webp'), blob: async () => new Blob([path]) }),
       site: async (path, options) => {
         calls.push(`${options?.method || 'GET'} ${path}`);
         if (options?.method === 'POST' && path === '/api/images') {
