@@ -363,4 +363,23 @@ check("普通用户上传视频被拒绝", response.statusCode === 403, response
 response = await call("POST", "/api/upload/sign", { headers: { ...adminAuth, "Content-Type": "application/json" }, body: JSON.stringify({ path: "/shared/movie.mp4", create: true, size: 100 }) });
 check("管理员可以传视频", response.statusCode === 200, response.payload());
 
+console.log("\n[13] 澪的私有笔记归档");
+const mioFolder = "/users/bbb/角色笔记", mioPath = mioFolder + "/英语续写.jpg";
+response = await call("POST", "/api/mkdir", { headers: { ...bbbAuth, "Content-Type": "application/json" }, body: JSON.stringify({ path: mioFolder }) });
+check("本人可创建角色笔记目录", response.statusCode === 200, response.payload());
+const mioFile = "/api/file?path=" + encodeURIComponent(mioPath);
+response = await call("PUT", mioFile + "&create=1", { headers: bbbAuth, body: "fixture" });
+check("本人可写入角色笔记", response.statusCode === 200, response.payload());
+const mioList = "/api/list?path=" + encodeURIComponent(mioFolder);
+response = await call("GET", mioList, { headers: bbbAuth });
+check("本人可列出已归档笔记", response.statusCode === 200 && response.payload().entries.some(x => x.name === "英语续写.jpg"));
+response = await call("GET", mioFile, { headers: bbbAuth });
+check("本人读取笔记为 JPEG 且禁止缓存", response.statusCode === 200 && response.headers["content-type"] === "image/jpeg" && response.headers["cache-control"] === "no-store", response.headers);
+response = await call("GET", mioFile);
+check("匿名不能读取角色笔记", response.statusCode === 403);
+response = await call("GET", mioFile, { headers: auth });
+check("其他普通账号不能读取角色笔记", response.statusCode === 403);
+response = await call("GET", mioList, { headers: auth });
+check("其他普通账号不能列出角色笔记", response.statusCode === 403);
+
 console.log(`\n通过 ${passed} 项检查${process.exitCode ? "，存在失败" : ""}\n`);
