@@ -48,7 +48,7 @@ async function fixture(overrides = {}) {
     return builtins.get(specifier);
   }
   const chat = await load(new URL("api/chat.js", ROOT));
-  const check = await load(new URL("api/check.js", ROOT));
+  const check = await load(new URL("api/ops.js", ROOT));
   await chat.link(link);
   await check.link(link);
   await chat.evaluate();
@@ -56,7 +56,7 @@ async function fixture(overrides = {}) {
   return {
     calls, context,
     async invoke(endpoint, { auth = SESSION, body, method = "POST", headers = {} } = {}) {
-      const req = { method, headers: { ...(auth ? { authorization: "Bearer " + auth } : {}), ...headers }, body: body === undefined ? { config: { model: "test-model" }, messages: [{ role: "user", content: "你好" }] } : body };
+      const req = { url: endpoint === "chat" ? "/api/chat" : "/api/ops?__p=check", method, headers: { ...(auth ? { authorization: "Bearer " + auth } : {}), ...headers }, body: body === undefined ? { config: { model: "test-model" }, messages: [{ role: "user", content: "你好" }] } : body };
       const res = {
         statusCode: 200, headers: {}, chunks: [],
         status(code) { this.statusCode = code; return this; },

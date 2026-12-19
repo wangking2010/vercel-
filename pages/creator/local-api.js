@@ -31,7 +31,16 @@
       model = localStorage.getItem(provider ? "ai_model_pref:" + provider : "ai_model_pref") || "";
       token = localStorage.getItem("mb_token") || "";
     } catch (_) {}
-    return { provider, model, token };
+    // 仅在未选择共享配置时兼容旧版地址；不读取旧密钥，仍由站内接口校验。
+    let baseUrl = '';
+    if (!provider && !model) {
+      try {
+        const old = JSON.parse(localStorage.getItem('creator_ai_cfg_v1'));
+        if (typeof old?.baseUrl === 'string') baseUrl = old.baseUrl.trim().replace(/\/+$/, '');
+        if (typeof old?.model === 'string') model = old.model;
+      } catch (_) {}
+    }
+    return { provider, model, token, baseUrl };
   }
 
   function siteApiBase() {
@@ -125,6 +134,7 @@
     const c = aiConfig();
     if (!c.token) throw new Error("请先用记忆宝账号登录，再开启 AI 叙事。");
     const config = Object.assign({ fast: true }, extra);
+    if (c.baseUrl && c.baseUrl !== siteApiBase()) config.base_url = c.baseUrl;
     if (c.provider) config.provider = c.provider;
     if (c.model) config.model = c.model;
     const r = await aiFetch("/api/chat", {
