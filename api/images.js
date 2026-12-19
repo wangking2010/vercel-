@@ -382,6 +382,12 @@ export default async function handler(req, res) {
         ? (config.editModel || available[0] || 'gpt-image-2.5-sunburst')
         : (config.free ? (available[0] || 'flux') : (config.generateModel || available[0]));
 
+    let archive;
+    if (input.relicId !== undefined) {
+      const { artworkWriter } = await import('./_lib/relics.js');
+      archive = await artworkWriter(input.relicId,user);
+      if (!archive) return fail(res,403,'仅档案作者或管理员可公开配图；旧档案请由管理员补图。');
+    }
     const quota = await takeQuota(user.name);
     if (!quota.ok) return fail(res, 429, `今日生图已达 ${DAILY_LIMIT} 次（世界标准时间每日重置）`);
 
@@ -392,7 +398,11 @@ export default async function handler(req, res) {
     const mime = imageType(bytes);
     if (!mime) return fail(res, 502, '生图服务返回的不是支持的图片');
 
-    // 直接回二进制，不落库、不建表；浏览器拿到就能预览、下载、存进记忆宝。
+    // 只有明确指定公开档案才归档；写入失败时仍将原图返回给作者。
+    if (archive) {
+      try { res.setHeader('X-Relic-Version',await archive(bytes,mime)); }
+      catch { res.setHeader('X-Relic-Status','unconfirmed'); }
+    }
     res.statusCode = 200;
     res.setHeader('Content-Type', mime);
     res.setHeader('Content-Length', String(bytes.length));

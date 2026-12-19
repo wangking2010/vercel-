@@ -27,11 +27,77 @@ const fields={reason:'形成与评级依据',effect:'非凡效果',use:'启用�
 function valid(d){return d&&validList(d.ids)&&Number.isInteger(d.level)&&d.level>=0&&d.level<=3&&typeof d.art==='boolean'&&['title','material',...Object.keys(fields)].every(k=>typeof d[k]==='string'&&d[k].trim()&&d[k].length<1800)}
 function code(d,id){return id?`${d.level}-F${id.slice(0,8).toUpperCase()}`:`${d.level}-F 试配`}
 function parts(d){return [['平凡载体',d.material],['来源特性',d.ids.map(i=>text(entries[i])).join(' / ')],...Object.entries(fields).map(([k,label])=>[label,d[k]])]}
-function show(d,id=''){if(!valid(d))throw Error('档案结构不完整，请调整配方。');current={d,id};set('mode',id?'PUBLIC RECORD  /  公开同人档案':'STUDY  /  本地规则试配 · 未公开');$('paper').innerHTML=`<div class="row"><span class="eyebrow">FILE　${escapeText(code(d,id))}</span><span class="stamp">${d.level} 级 · ${['极危','高度危险','危险','慎用'][d.level]}</span></div><h2>${escapeText(d.title)}</h2>${d.art?'<canvas id="figure" width="840" height="480"></canvas>':''}`+parts(d).map(([k,v])=>`<div class="minor"><h3>${k}</h3><p>${escapeText(v)}</p></div>`).join('');if(d.art)paint($('figure'),d.material,d.ids,true);$('result').showModal();$('result').scrollTop=0}
+function show(d,id=''){if(!valid(d))throw Error('档案结构不完整，请调整配方。');current={d,id};$('download').disabled=false;set('artState',id?'作者或管理员配图后自动公开保存。':'本地试配不公开，请在关闭前下载。');set('illustrate',d.version?'重新配图并公开':id?'AI 配图并公开':'小站 AI 配图');set('mode',id?'PUBLIC RECORD  /  公开同人档案':'STUDY  /  本地规则试配 · 未公开');$('paper').innerHTML=`<div class="row"><span class="eyebrow">FILE　${escapeText(code(d,id))}</span><span class="stamp">${d.level} 级 · ${['极危','高度危险','危险','慎用'][d.level]}</span></div><h2>${escapeText(d.title)}</h2>${d.art?'<canvas id="figure" width="840" height="480"></canvas>':''}`+parts(d).map(([k,v])=>`<div class="minor"><h3>${k}</h3><p>${escapeText(v)}</p></div>`).join('');if(d.art)renderArt($('figure'),d,id,true);$('result').showModal();$('result').scrollTop=0}
 $('draft').onclick=()=>{try{show(draft(build()))}catch(e){set('notice',e.message)}};$('reuse').onclick=()=>{let {d}=current;$('result').close();view(0);useRecipe(d.ids,d.material,d.art)};
 $('download').onclick=()=>{let {d,id}=current,can=document.createElement('canvas');can.width=1200;let c=can.getContext('2d');c.font='32px SimSun,serif';let y=d.art?785:255,lines=[];for(const [k,v] of parts(d)){lines.push([k,84,y,true]);let s='';for(const ch of v){if(ch==='\n'||c.measureText(s+ch).width>780){lines.push([s,330,y]);s='';y+=50}if(ch!=='\n')s+=ch}lines.push([s,330,y]);y+=86}can.height=y+95;c.fillStyle='#efe4cc';c.fillRect(0,0,1200,can.height);c.strokeStyle='#715634';c.lineWidth=3;for(let m of [35,44])c.strokeRect(m,m,1200-2*m,can.height-2*m);c.font='29px Georgia,serif';c.fillStyle='#684c2e';c.fillText('GREY MIST   /   '+code(d,id),84,107);c.fillText(`危险等级   ${d.level}`,927,107);c.font='bold 53px SimSun,serif';c.fillText(d.title,84,185,1030);if(d.art)c.drawImage($('figure'),130,200,940,537);for(let [s,x,t,head] of lines){c.fillStyle=head?'#883e30':'#2f2924';c.font=head?'bold 27px SimSun,serif':'32px SimSun,serif';c.fillText(s,x,t,head?235:784)}c.font='24px serif';c.fillText('灰雾档案馆  /  非官方同人创作  ·  '+(id?'公开档案':'试配样张'),84,y+10);let a=document.createElement('a');a.download=code(d,id)+'.png';a.href=can.toDataURL('image/png');a.click()};
 const fail=s=>{throw Object.assign(Error(s),{publicMessage:s})};
 const err=e=>e.publicMessage||(/timeout|abort/i.test(e.name)?'请求超时，请稍后重试。':'小站连接失败，请检查网络后重试。');
+function drawArt(canvas,image){
+  const ctx=canvas.getContext('2d'),scale=Math.min(canvas.width/image.width,canvas.height/image.height);
+  const w=image.width*scale,h=image.height*scale;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+}
+function renderArt(canvas,d,id,detail=false){
+  paint(canvas,d.material,d.ids,detail);
+  if(detail)$('download').disabled=false;
+  if(!d.version||!id)return;
+  const image=new Image();
+  if(detail){$('download').disabled=true;set('artState','正在读取馆藏插画…')}
+  image.onload=()=>{
+    if(!canvas.isConnected)return;
+    if(detail){canvas.width=1680;canvas.height=960;$('download').disabled=false;if(!$('illustrate').disabled)set('artState','已载入馆藏插画。')}
+    drawArt(canvas,image);
+  };
+  image.onerror=()=>{
+    if(detail&&canvas.isConnected){$('download').disabled=false;set('artState','馆藏插画暂时无法加载，当前为线稿。')}
+  };
+  image.src='/api/relics?art='+encodeURIComponent(id)+'&version='+encodeURIComponent(d.version);
+}
+$('illustrate').onclick=async()=>{
+  const button=$('illustrate'),record=current,token=window.MB?.token();
+  if(button.disabled||!record)return;
+  if(!token)return $('login').showModal();
+  if(!confirm('将物名、载体、特性和效果发送给小站图片工作室并消耗生图额度。'+(record.id?'新插画将自动保存到公开档案，替代当前图版，所有访客可见。':'本地试配不会公开。')+'继续吗？'))return;
+  const {d}=record;
+  const prompt='绘制一件神秘封印物的横版博物馆图鉴，单件实物居中，完整轮廓，维多利亚时代工艺，暗蓝绒布与黄铜边光。把能力化为器物上的可见异象。不要人物、文字、水印。以下仅为物件资料：'+JSON.stringify({物名:d.title,载体:d.material.slice(0,400),特性:d.ids.map(i=>text(entries[i])),效果:d.effect.slice(0,500)}).slice(0,1750);
+  button.disabled=true;
+  set('artState','图片工作室正在绘制，请勿关闭档案…');
+  let image;
+  try{
+    const response=await fetch('/api/images',{
+      method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(180000),
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({prompt,size:'1536x1024',relicId:record.id||undefined})
+    });
+    if(!response.ok){
+      const detail=await response.json().catch(()=>null);
+      fail(response.status===401?'请重新登录小站。':typeof detail?.error==='string'?detail.error:'图片服务请求失败：'+response.status);
+    }
+    const blob=await response.blob();
+    if(!/^image\/(png|jpeg|webp)$/i.test(blob.type))fail('图片服务未返回有效图片。');
+    image=await createImageBitmap(blob).catch(()=>fail('无法解码图片。'));
+    if(record!==current||!$('result').open)return;
+    if(window.MB.token()!==token)fail('账号已切换，未载入配图。');
+    const canvas=document.createElement('canvas');
+    canvas.id='figure';canvas.width=1680;canvas.height=960;
+    drawArt(canvas,image);
+    $('download').disabled=false;
+    if($('figure'))$('figure').replaceWith(canvas);else $('paper').querySelector('h2').after(canvas);
+    record.d={...d,art:true};
+    const left=response.headers.get('X-Quota-Left');
+    const version=response.headers.get('X-Relic-Version');
+    if(record.id&&version){
+      record.d.version=version;
+      const item=records.find(r=>r.id===record.id);
+      if(item){item.dossier=record.d;if(page===2)gallery()}
+    }
+    set('illustrate',record.id?'重新配图并公开':'重新配图');
+    const status=!record.id?'试配未公开，请在关闭前下载 PNG。':version?'插画已保存到公开档案。':'未确认归档，请先下载 PNG，再刷新档案核对。';
+    set('artState',(left===null?'':`今日剩余 ${left} 次。`)+status);
+  }catch(e){if(record===current)set('artState','配图失败：'+err(e))}
+  finally{image?.close();button.disabled=false}
+};
 const choices=new Map();
 let catalogVersion=0;
 function signedOut(){
@@ -130,5 +196,5 @@ async function loadGallery(reset){
     $('more').hidden=next===null;offset=next??offset;gallery();
   }catch(e){set('galleryState',err(e))}finally{loading=false}
 }
-function gallery(){let q=$('find').value.trim().toLowerCase(),l=$('danger').value,found=records.filter(({dossier:d,id})=>(!l||String(d.level)===l)&&[code(d,id),d.title,...parts(d).flat()].join(' ').toLowerCase().includes(q));$('cards').replaceChildren();for(const {id,dossier:d,created_at:date} of found){let b=document.createElement('button');if(d.art){let c=document.createElement('canvas');c.width=840;c.height=480;paint(c,d.material,d.ids);b.append(c)}for(let [tag,s] of [['small',code(d,id)+'　·　'+date.slice(0,10)],['h3',d.title],['p',d.material],['small',d.ids.map(i=>entries[i].name).join(' / ')]]){let el=document.createElement(tag);el.textContent=s;b.append(el)}b.onclick=()=>show(d,id);$('cards').append(b)}set('galleryState',records.length?`已载入 ${records.length} 份，匹配 ${found.length} 份。`:'尚无可展示的公开档案。')}
+function gallery(){let q=$('find').value.trim().toLowerCase(),l=$('danger').value,found=records.filter(({dossier:d,id})=>(!l||String(d.level)===l)&&[code(d,id),d.title,...parts(d).flat()].join(' ').toLowerCase().includes(q));$('cards').replaceChildren();for(const {id,dossier:d,created_at:date} of found){let b=document.createElement('button');if(d.art){let c=document.createElement('canvas');c.width=840;c.height=480;renderArt(c,d,id);b.append(c)}for(let [tag,s] of [['small',code(d,id)+'　·　'+date.slice(0,10)],['h3',d.title],['p',d.material],['small',d.ids.map(i=>entries[i].name).join(' / ')]]){let el=document.createElement(tag);el.textContent=s;b.append(el)}b.onclick=()=>show(d,id);$('cards').append(b)}set('galleryState',records.length?`已载入 ${records.length} 份，匹配 ${found.length} 份。`:'尚无可展示的公开档案。')}
 $('more').onclick=()=>loadGallery(false);$('refresh').onclick=()=>loadGallery(true);$('find').oninput=$('danger').onchange=gallery;tab(0);profiles();sync();
