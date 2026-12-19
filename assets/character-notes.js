@@ -79,11 +79,11 @@ const bitmap = file => createImageBitmap(file).catch(() => { throw new Error("�
 const toBlob = (c, type, q) => new Promise((resolve, reject) => c.toBlob(b => b ? resolve(b) : reject(new Error("浏览器无法导出图片。")), type, q));
 const canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 
-function paintImage(ctx, im, x, y, w, h, crop = true) {
+function paintImage(ctx, im, x, y, w, h, crop = true, positionY = crop ? .24 : .5) {
   ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(h / 2, 18)); ctx.clip();
   const scale = (crop ? Math.max : Math.min)(w / im.width, h / im.height);
   const dw = im.width * scale, dh = im.height * scale;
-  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * (crop ? .24 : .5), dw, dh); ctx.restore();
+  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * positionY, dw, dh); ctx.restore();
 }
 
 async function renderNote({ title, source, reply, art, cover, attachment, style, layout }) {
@@ -113,7 +113,7 @@ async function renderNote({ title, source, reply, art, cover, attachment, style,
   let y = 73;
   text("MIO / FIELD NOTES   ·   " + t.name, m, y, `bold 24px ${serif}`, t.accent);
   y += 59;
-  if (layout === "cover") { paintImage(c, art || cover, m, y, full, 340); y += 375; }
+  if (layout === "cover") { paintImage(c, art || cover, m, y, full, 340, true, art ? .24 : 0); y += 375; }
   for (const line of headings) { text(line,m,y,`700 58px ${serif}`); y += 75; }
   if (layout === "margin") { paintImage(c, art || cover, 700, 104, 310, 340); y = Math.max(y, 461); }
   if (layout === "journal") { paintImage(c, art || cover, m, y + 14, 240, 280); y += 314; }
@@ -190,7 +190,10 @@ function start() {
       if (result.more) { const a = document.createElement("a"); a.href = "memory/"; a.textContent = "前往记忆宝查看完整笔记库"; const li = document.createElement("li"); li.append(a); $("library").append(li); }
       say("library-status", entries.length ? "点标题即可下载已归档的图片。" : "还没有归档的笔记。");
     } catch (e) {
-      if (seq === sequence) say("library-status", e.status === 404 ? "还没有归档的笔记。" : e.message, e.status !== 404);
+      if (seq === sequence) {
+        $("library").replaceChildren();
+        say("library-status", e.status === 404 ? "还没有归档的笔记。" : "读取笔记库失败：" + e.message, e.status !== 404);
+      }
     } finally { if (seq === sequence) $("refresh").disabled = false; }
   }
   $("refresh").onclick = list;
@@ -284,14 +287,17 @@ function start() {
       if (!window.MB?.token()) return;
       token = window.MB.token();
       const { user } = await window.MB.session(); guard();
-      if (!user?.name || /[\\/]/.test(user.name)) throw new Error("无法确认当前账号。");
-      folder = "/users/" + user.name + "/角色笔记";
+      if (typeof user !== "string" || !user.trim() || user === "." || user === ".." || /[\\/\x00-\x1f]/.test(user)) {
+        throw new Error("登录状态无法确认，请重新登录后再试。");
+      }
       try { prefs = defaults(await window.MB.api("/prefs?key=" + KEY, { cache: "no-store" })); style = prefs.style; fill(); }
       catch (e) { say("settings-status", "未能加载已保存的设置：" + e.message, true); }
+      guard();
+      folder = "/users/" + user + "/角色笔记";
       $("make").disabled = $("save-settings").disabled = false;
       say("status", "已就绪。生成后会自动保存到你的记忆宝个人目录。");
       await list();
-    } catch (e) { say("status", e.message, true); say("library-status", "未能读取笔记库。", true); }
+    } catch (e) { say("status", e.message, true); say("library-status", "请先恢复登录，再读取笔记库。", true); }
   })();
 }
 
