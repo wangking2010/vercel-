@@ -34,6 +34,54 @@ test('图片保存用字符串账号，签名与确认沿用同一会话', async
   assert.equal(calls.length, 0);
 });
 
+test('澪手账：纯贴图不请求生图；插画先于文字且失败不归档', async () => {
+  const script = await readFile(new URL('./assets/character-notes.js', import.meta.url), 'utf8');
+  const run = async (mode, failArt = false) => {
+    const calls = [], form = {}, nodes = new Map();
+    const get = id => {
+      if (!nodes.has(id)) nodes.set(id, { value: '', dataset: {}, replaceChildren() {} });
+      return nodes.get(id);
+    };
+    get('form').onsubmit = null;
+    get('source').value = '先停下来思考';
+    get('file').files = [];
+    const start = script.indexOf('  $("form").onsubmit =');
+    const end = script.indexOf('\n  (async () => {', start);
+    const { stickerMood, noteSections, isIllustrated, illustrationPrompt } = await import('./assets/character-notes.js');
+    const context = vm.createContext({
+      $: id => id === 'form' ? form : get(id), busy: false, saving: false, folder: '/users/test/角色笔记',
+      current: null, previewUrl: '', structuredClone, prefs: { mode, reply: true, style: 'sea', layout: 'margin', prompts: { sea: '' } },
+      saveCurrentControls() {}, textChoices: new Map(), say: (_, value) => calls.push(value), guard() {},
+      readAnswer: async () => '重点：留白', illustrationPrompt, stickerMood, noteSections, isIllustrated,
+      COVER: 'assets/mio-cover.jpg', ASSETS: 'assets/mio-scrapbook/', Blob, URL, Image: class {},
+      crypto: { randomUUID: () => '12345678-1234-1234-1234-123456789012' },
+      bitmap: async () => ({ close() {} }), fileData: async () => 'data:image/jpeg;base64,Zm9v',
+      fetch: async path => ({ ok: true, blob: async () => new Blob([path]) }),
+      site: async (path, options) => {
+        calls.push(`${options?.method || 'GET'} ${path}`);
+        if (options?.method === 'POST' && path === '/api/images') {
+          assert.equal(JSON.parse(options.body).size, '1536x1024');
+          if (failArt) throw new Error('测试：底图失败');
+        }
+        return { json: async () => ({ canGenerate: true, free: false }), blob: async () => new Blob(['illustration']) };
+      },
+      renderNote: async ({ art, paper, stickers }) => {
+        assert.equal(Boolean(art), mode === 'illustrated');
+        assert.ok(paper && stickers.get('ponder') && stickers.get('memo'));
+        calls.push('render'); return new Blob(['jpg'], { type: 'image/jpeg' });
+      },
+      archive: async item => { assert.match(item.path, /^\/users\/test\/角色笔记\//); calls.push('archive'); }
+    });
+    vm.runInContext(script.slice(start, end), context);
+    await form.onsubmit({ preventDefault() {} });
+    if (context.previewUrl) URL.revokeObjectURL(context.previewUrl);
+    return calls.filter(x => /^(GET |POST |render$|archive$|没有生成)/.test(x));
+  };
+  assert.deepEqual(await run('stickers'), ['POST /api/chat', 'render', 'archive']);
+  assert.deepEqual(await run('illustrated'), ['GET /api/images', 'POST /api/images', 'POST /api/chat', 'render', 'archive']);
+  assert.deepEqual(await run('illustrated', true), ['GET /api/images', 'POST /api/images', '没有生成新笔记：测试：底图失败']);
+});
+
 process.env.SUPABASE_URL = 'https://db.test';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service';
 process.env.MB_SECRET_KEY = 'unit-test-secret-key';

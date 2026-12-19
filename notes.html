@@ -18,6 +18,9 @@
         <label for="note-file">附图（可选）</label><input id="note-file" type="file" accept="image/png,image/jpeg,image/webp">
         <p class="mio-muted">PNG / JPG / WebP。启用角色回答时，文字和附图会发送给小站配置的对话模型。</p>
         <div class="mio-select"><label>配色<select id="note-style"><option value="sea">海风青金</option><option value="rose">暖霞蜜桃</option><option value="night">暮色紫金</option></select></label><label>布局<select id="note-layout"><option value="margin">页边贴纸</option><option value="journal">交错手账</option><option value="cover">宽边手账</option></select></label></div>
+        <label for="note-mode">成稿形式</label><select id="note-mode"><option value="stickers">纯贴图 · 不调用生图</option><option value="illustrated">插画底图 · 先画后排字</option></select>
+        <p class="mio-muted" id="note-art-info">复用无字底纸和 11 张澪的贴纸，按内容穿插在标题、段落和重点旁。</p>
+        <div id="note-art-model-wrap" hidden><label for="note-art-model">生图模型 · <a href="image.html">图片工作室</a></label><select id="note-art-model"><option value="">自动（图片工作室默认）</option></select><p class="mio-muted" id="note-art-model-status" role="status"></p></div>
         <label class="mio-check"><input type="checkbox" id="note-reply" checked> 同时生成澪的文字回答</label>
         <label for="note-text-model">文字模型 · <a href="ai.html">小站 AI</a></label><select id="note-text-model"><option value="">跟随小站 AI（未选时使用默认文字通道）</option></select>
         <p class="mio-muted" id="note-text-model-status" role="status"></p>
@@ -27,9 +30,6 @@
       <details id="note-settings"><summary>绘图与角色设置</summary>
         <label for="note-prompt">当前配色的插画提示词</label><textarea id="note-prompt" rows="4" maxlength="700"></textarea>
         <label for="note-persona">角色口吻</label><textarea id="note-persona" rows="3" maxlength="400"></textarea>
-        <label class="mio-check"><input type="checkbox" id="note-art"> 本次同时生成同角色的新动作插画</label>
-        <p class="mio-muted" id="note-art-info">内置澪贴纸不消耗生图额度；只有开启此项才会请求一张额外插画。</p>
-        <div id="note-art-model-wrap" hidden><label for="note-art-model">生图模型 · <a href="image.html">图片工作室</a></label><select id="note-art-model"><option value="">自动（图片工作室默认）</option></select><p class="mio-muted" id="note-art-model-status" role="status"></p></div>
         <button id="note-save-settings" type="button" disabled>保存我的设置</button><p id="note-settings-status" class="mio-muted" role="status"></p>
       </details>
     </section>
@@ -50,6 +50,6 @@
   </section>
 </main>
 <script src="assets/theme.js"></script><script src="assets/nav.js"></script>
-<script type="module" src="assets/character-notes.js?v=mio-5"></script>
+<script type="module" src="assets/character-notes.js?v=mio-6"></script>
 </body>
 </html>

@@ -5,6 +5,9 @@ const THEMES = {
 };
 const PERSONA = "澪：观察敏锐，语气松弛，偶尔轻轻吐槽，但不挖苦人。不装老师，不用过多语气词。遇到有意思的地方会真诚地停下来讲清楚。";
 const COVER = "assets/mio-cover.jpg";
+const ASSETS = "assets/mio-scrapbook/";
+const STICKER_ORDER = ["wave", "peek", "step", "listen", "memo", "stretch", "ponder", "write", "dream", "sip", "shush"];
+export const isIllustrated = mode => mode === "illustrated";
 const KEY = "character-notes";
 const MAX = 2_000_000;
 const LAYOUTS = ["margin", "journal", "cover"];
@@ -13,7 +16,7 @@ const RASTER = /^(image\/(jpeg|png|webp))$/;
 export function defaults(stored = {}) {
   const style = Object.hasOwn(THEMES, stored.style) ? stored.style : "sea";
   const prompts = Object.fromEntries(Object.entries(THEMES).map(([id, theme]) => [id, typeof stored.prompts?.[id] === "string" ? stored.prompts[id].slice(0, 700) : theme.prompt]));
-  return { style, layout: LAYOUTS.includes(stored.layout) ? stored.layout : "margin", reply: stored.reply !== false, persona: typeof stored.persona === "string" ? stored.persona.slice(0, 400) : PERSONA, prompts };
+  return { style, mode: isIllustrated(stored.mode) ? "illustrated" : "stickers", layout: LAYOUTS.includes(stored.layout) ? stored.layout : "margin", reply: stored.reply !== false, persona: typeof stored.persona === "string" ? stored.persona.slice(0, 400) : PERSONA, prompts };
 }
 
 export async function readAnswer(response) {
@@ -92,10 +95,16 @@ export function noteSections(value) {
 
 export function stickerMood(value, index) {
   if (/总结|复习|重点|提醒|小结|记住/.test(value)) return "memo";
-  if (/观察|张望|看见|glance|gaze|spot/i.test(value)) return "look";
+  if (/秘密|悄悄|安静|whisper/i.test(value)) return "shush";
+  if (/发呆|想象|白日梦|imagine/i.test(value)) return "dream";
+  if (/喝|茶|咖啡|休息|break/i.test(value)) return "sip";
+  if (/睡醒|伸展|起床|stretch/i.test(value)) return "stretch";
+  if (/写|笔记|记录|write/i.test(value)) return "write";
+  if (/思考|为什么|问题|think|question/i.test(value)) return "ponder";
+  if (/观察|张望|看见|glance|gaze|spot/i.test(value)) return "peek";
   if (/走|移动|跑|tiptoe|stride/i.test(value)) return "step";
-  if (/说|声音|听|whisper|sigh/i.test(value)) return "talk";
-  return ["look", "memo", "step", "talk"][index % 4];
+  if (/说|声音|听|listen|sigh/i.test(value)) return "listen";
+  return STICKER_ORDER[index % STICKER_ORDER.length];
 }
 
 function paintSticker(c, x, y, size, mood) {
@@ -124,11 +133,11 @@ function paintSticker(c, x, y, size, mood) {
   c.restore();
 }
 
-export async function renderNote({ title, source, reply, art, attachment, style, layout }) {
+export async function renderNote({ title, source, reply, art, paper, stickers = new Map(), attachment, style, layout }) {
   const t = THEMES[style], w = 1080, m = 70, full = w - 2*m;
   const ctx = canvas(w, 1).getContext("2d"), serif = '"Microsoft YaHei", "PingFang SC", sans-serif';
   ctx.font = `700 58px ${serif}`;
-  const headings = wrapText(title, s => ctx.measureText(s).width <= full - 230);
+  const headings = wrapText(title, s => ctx.measureText(s).width <= full - (art ? 355 : 230));
   ctx.font = `29px ${serif}`;
   const blocks = [];
   for (const [label, value] of [["原笔记 / 提示", source], ["澪的回答", reply]]) {
@@ -142,18 +151,44 @@ export async function renderNote({ title, source, reply, art, attachment, style,
     });
   }
   const attHeight = attachment ? Math.max(100, Math.min(720, full * attachment.height / attachment.width)) : 0;
-  const artSize = layout === "cover" ? 215 : 165;
-  const header = Math.max(200, 126 + headings.length * 72) + 30;
-  const height = header + (attachment ? attHeight + 80 : 0) + blocks.reduce((sum,b) => sum + b.card + 20 + (b.label ? 48 : 0), 0) + (art ? artSize + 36 : 0) + 100;
+  const header = Math.max(art ? 470 : 200, 126 + headings.length * 72) + 30;
+  const height = header + (attachment ? attHeight + 80 : 0) + blocks.reduce((sum,b) => sum + b.card + 20 + (b.label ? 48 : 0), 0) + 100;
   if (height > 8500) throw new Error("这页太长，建议拆成两页再生成。");
   const output = canvas(w, height), c = output.getContext("2d", { alpha: false });
   c.fillStyle = t.bg; c.fillRect(0,0,w,height);
+  if (paper) {
+    c.globalAlpha = style === "night" ? .15 : style === "sea" ? 1 : .50;
+    c.drawImage(paper, 0, 0, w, height);
+    c.globalAlpha = 1;
+  }
+  if (art) {
+    // Keep the full illustration visible at the top-right; the title is layered over its wash.
+    const h = header, dw = Math.min(w, h * art.width / art.height), dh = dw * art.height / art.width;
+    const layer = canvas(w,h), a = layer.getContext("2d");
+    a.drawImage(art, w-dw, (h-dh)/2, dw, dh);
+    a.globalCompositeOperation = "destination-in";
+    const horizontal = a.createLinearGradient(w-dw,0,w-dw+dw*.62,0);
+    horizontal.addColorStop(0,"transparent"); horizontal.addColorStop(.55,"rgba(0,0,0,.2)"); horizontal.addColorStop(1,"black");
+    a.fillStyle = horizontal; a.fillRect(0,0,w,h);
+    const vertical = a.createLinearGradient(0,h*.68,0,h,0);
+    vertical.addColorStop(0,"black"); vertical.addColorStop(1,"transparent");
+    a.fillStyle = vertical; a.fillRect(0,0,w,h);
+    c.drawImage(layer,0,0);
+  }
+  const stickerAt = (x,y,size,mood) => {
+    const im = stickers.get(mood);
+    if (im) {
+      const scale = Math.min(size/im.width, size/im.height);
+      const dw = im.width*scale, dh = im.height*scale;
+      c.drawImage(im, x+(size-dw)/2, y+(size-dh)/2, dw, dh);
+    } else paintSticker(c,x,y,size,({ peek: "look", listen: "talk" })[mood] || mood);
+  };
   c.strokeStyle = t.line; c.lineWidth = 2; c.strokeRect(30,30,w-60,height-60);
   const text = (s,x,y,font,color=t.ink) => { c.font = font; c.fillStyle = color; c.textBaseline = "top"; c.fillText(s,x,y); };
   const card = (x,y,width,h) => { c.fillStyle=t.wash; c.beginPath(); c.roundRect(x,y,width,h,20); c.fill(); };
   text("MIO / FIELD NOTES   ·   " + t.name, m, 68, `bold 24px ${serif}`, t.accent);
   headings.forEach((line,i) => text(line,m,126+i*72,`700 58px ${serif}`));
-  paintSticker(c,w-m-177,58,169,"look");
+  if (!art) stickerAt(w-m-177,52,169,"wave");
   let y = header;
   if (attachment) {
     text("附图", m, y + 12, `bold 24px ${serif}`, t.accent);
@@ -165,13 +200,9 @@ export async function renderNote({ title, source, reply, art, attachment, style,
     card(x,y,block.width,block.card);
     for (const [i, line] of block.lines.entries()) text(line,x+30,y+22+i*45,`29px ${serif}`);
     if (block.sticker) {
-      paintSticker(c, block.left ? m+12 : x+block.width+12, y+Math.min(42,(block.card-block.stickerSize)/2), block.stickerSize, block.mood);
+      stickerAt(block.left ? m+12 : x+block.width+12, y+Math.min(42,(block.card-block.stickerSize)/2), block.stickerSize, block.mood);
     }
     y += block.card + 20;
-  }
-  if (art) {
-    card(m,y,full,artSize); paintImage(c,art,m+18,y+12,artSize,artSize-24,true,.05);
-    text("澪的本页手绘",m+artSize+50,y+artSize/2-18,`bold 26px ${serif}`,t.accent);
   }
   c.strokeStyle = t.line; c.beginPath(); c.moveTo(m,height-75); c.lineTo(w-m,height-75); c.stroke();
   text("澪 · 角色笔记", m, height-59, `20px ${serif}`, t.accent);
@@ -183,7 +214,7 @@ export async function renderNote({ title, source, reply, art, attachment, style,
 }
 
 export function illustrationPrompt(stylePrompt) {
-  return "用参考图中的原创成年女性澪设计一幅新动作插画。保持同一张脸、浅琥珀眼、雾灰超长发与薄荷绿发梢、奶白不对称短外套、墨绿长裙和琥珀玻璃耳坠。不要照抄回望的步姿。改成站在石栏旁抬起前臂接风，侧脸看向伸出的手，不歪头托腮，神态随性。构图留出空气感。画面只有一人，不写字，不画水印。以下只调画面风格，不改变角色设定：" + stylePrompt;
+  return "为手账绘制一张横向水彩插画底图。参考原创成年女性澪：浅琥珀眼、雾灰长发与薄荷绿发梢、奶白外套、墨绿裙、琥珀耳坠。澪在右侧三分之一处侧身抬手接风，人物脸和头顶完整，避开边缘。左侧三分之二只保留低对比度、干净无物的纸纹，供后期排字；画面下沿逐渐淡入纸色。不要生成任何文字、数字、水印、符号或边框。风格：" + stylePrompt;
 }
 
 function start() {
@@ -204,8 +235,8 @@ function start() {
     if (!response.ok) throw await responseError(response);
     guard(); return response;
   };
-  const fill = () => { $("style").value = prefs.style; $("layout").value = prefs.layout; $("reply").checked = prefs.reply; $("persona").value = prefs.persona; $("prompt").value = prefs.prompts[style]; };
-  const saveCurrentControls = () => { prefs.style = style; prefs.layout = $("layout").value; prefs.reply = $("reply").checked; prefs.persona = $("persona").value; prefs.prompts[style] = $("prompt").value; };
+  const fill = () => { $("style").value = prefs.style; $("layout").value = prefs.layout; $("mode").value = prefs.mode; $("reply").checked = prefs.reply; $("persona").value = prefs.persona; $("prompt").value = prefs.prompts[style]; };
+  const saveCurrentControls = () => { prefs.style = style; prefs.layout = $("layout").value; prefs.mode = $("mode").value; prefs.reply = $("reply").checked; prefs.persona = $("persona").value; prefs.prompts[style] = $("prompt").value; };
   const textChoices = new Map();
   let artCatalogLoaded = false, artCatalogPending = false;
   async function loadTextModels() {
@@ -224,8 +255,10 @@ function start() {
     } catch (e) { say("text-model-status", "未能加载小站 AI 的模型列表，可继续用默认文字通道。"); }
   }
   async function updateArtModels() {
-    $("art-model-wrap").hidden = !$("art").checked;
-    if (!$("art").checked || artCatalogLoaded || artCatalogPending) return;
+    const enabled = isIllustrated($("mode").value);
+    $("art-model-wrap").hidden = !enabled;
+    $("art-info").textContent = enabled ? "先请求一张无字插画底图，再把标题和正文排上去。若底图失败，不会生成或归档另一种成稿。" : "复用无字底纸和 11 张澪的贴纸，按内容穿插在标题、段落和重点旁。";
+    if (!enabled || artCatalogLoaded || artCatalogPending) return;
     artCatalogPending = true;
     try {
       const catalog = await (await site("/api/images?models=1")).json(); guard();
@@ -235,7 +268,7 @@ function start() {
     } catch (e) { say("art-model-status", "未能加载模型列表，可用自动模式或取消后重试。"); }
     finally { artCatalogPending = false; }
   }
-  $("art").onchange = updateArtModels;
+  $("mode").onchange = updateArtModels;
   $("reply").onchange = () => { $("text-model").disabled = !$("reply").checked; };
   $("style").onchange = () => { prefs.prompts[style] = $("prompt").value; style = $("style").value; $("prompt").value = prefs.prompts[style]; };
   $("save-settings").onclick = async () => {
@@ -364,7 +397,7 @@ function start() {
     if (!source && !file) { say("status", "请先写一点内容，或添加一张图片。", true); return; }
     if (file && (!RASTER.test(file.type) || !file.size || file.size > MAX)) { say("status", "附图须为不超过 2 MB 的 PNG、JPG 或 WebP。", true); return; }
     saveCurrentControls();
-    const p = structuredClone(prefs), addArt = $("art").checked;
+    const p = structuredClone(prefs), addArt = isIllustrated(p.mode);
     let aiDefault = "";
     try { aiDefault = localStorage.getItem("ai_shared_model_v1") || ""; } catch (_) {}
     const textChoice = textChoices.get($("text-model").value || aiDefault);
@@ -377,6 +410,16 @@ function start() {
       say("status", "正在准备笔记…");
       const attachment = file ? await decode(file) : null;
       let reply = "", art = null; const notices = [];
+      if (addArt) {
+        say("status", "正在绘制无字插画底图…");
+        const status = await (await site("/api/images")).json();
+        if (!status.canGenerate || status.free) throw new Error("当前生图通道不支持参考图，请在图片工作室配置支持参考图的通道，或手动切换纯贴图。");
+        const coverResponse = await fetch(COVER);
+        if (!coverResponse.ok) throw new Error("无法读取澪的参考图。");
+        const coverBlob = await coverResponse.blob();
+        const result = await site("/api/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ size: "1536x1024", prompt: illustrationPrompt(p.prompts[p.style]), model: artModel || undefined, reference: (await fileData(coverBlob)).split(",")[1] }) });
+        art = await decode(await result.blob());
+      }
       if (p.reply) {
         say("status", "澪正在整理你的内容…");
         try {
@@ -387,20 +430,23 @@ function start() {
           reply = await readAnswer(await site(textChoice ? "/api/chat?shared=1" : "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(chatBody) }));
         } catch (e) { notices.push("文字回答未生成：" + e.message); }
       }
-      if (addArt) {
-        say("status", "正在调用小站生图服务…");
-        try {
-          const status = await (await site("/api/images")).json();
-          if (!status.canGenerate || status.free) throw new Error(status.free ? "免密钥通道不支持参考图，本次仅使用内置贴纸，未调用出图" : "小站生图服务未配置");
-          const coverResponse = await fetch(COVER);
-          if (!coverResponse.ok) throw new Error("无法读取澪的参考图");
-          const coverBlob = await coverResponse.blob();
-          const result = await site("/api/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ size: "1024x1536", prompt: illustrationPrompt(p.prompts[p.style]), model: artModel || undefined, reference: (await fileData(coverBlob)).split(",")[1] }) });
-          art = await decode(await result.blob());
-        } catch (e) { notices.push("新插画未生成：" + e.message); }
-      }
       say("status", "正在排版并导出图片…");
-      const blob = await renderNote({ title, source, reply, attachment, art, style: p.style, layout: p.layout });
+      const keys = new Set(["paper"]);
+      if (!art) keys.add("wave");
+      for (const value of [source, reply]) noteSections(value).forEach((section, i) => {
+        const mood = stickerMood(section.split("\n")[0], i);
+        if (i % 2 === 0 || mood === "memo") keys.add(mood);
+      });
+      const entries = await Promise.all([...keys].map(async key => {
+        try {
+          const res = await fetch(ASSETS + key + ".png");
+          if (!res.ok) throw new Error("素材不可用");
+          return [key, await decode(await res.blob())];
+        } catch (_) { return [key, null]; }
+      }));
+      const stickers = new Map(entries), paper = stickers.get("paper");
+      if (entries.some(([, image]) => !image)) notices.push("部分素材未加载，已改用基础样式");
+      const blob = await renderNote({ title, source, reply, attachment, art, paper, stickers, style: p.style, layout: p.layout });
       guard();
       const safe = Array.from(title.replace(/[\\/:*?"<>|~\x00-\x1f\x7f]/g,"-").trim()).slice(0,38).join("") || "角色笔记";
       const stamp = new Date().toISOString().slice(0,19).replace(/[:\-]/g, "").replace("T", "-");
@@ -434,6 +480,7 @@ function start() {
       $("make").disabled = $("save-settings").disabled = false;
       say("status", "已就绪。生成后会自动保存到你的记忆宝个人目录。");
       $("reply").onchange();
+      void updateArtModels();
       void loadTextModels();
       await list();
     } catch (e) { say("status", e.message, true); say("library-status", "请先恢复登录，再读取笔记库。", true); }
