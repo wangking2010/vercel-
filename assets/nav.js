@@ -12,13 +12,13 @@
 
   // groups: 0 站内 / 1 工具 / 2 玩；组间由 build() 插入 1px 竖线
   var LINKS = [
-    { href: "index.html", label: "签到", re: /^\/(index\.html)?$/, g: 0 },
     { href: "home.html", label: "主页合集", re: /^\/home\.html$/, g: 0 },
     { href: "profile.html", label: "我的", re: /^\/profile\.html$/, g: 0 },
     { href: "/ai.html", label: "AI 对话", re: /^\/ai(?:\.html|\/)?$/, g: 1 },
     { href: "image.html", label: "图片工作室", re: /^\/image\.html$/, g: 1 },
+    { href: "notes.html", label: "角色笔记", re: /^\/notes(\.html)?$/, g: 1 },
     { href: "chatroom.html", label: "聊天室", re: /^\/chatroom(\.html)?$/, g: 1 },
-    { href: "welcome.html?links=1", label: "友情链接", re: /^\/welcome\.html$/, g: 1 },
+    { href: "links.html", label: "友情链接", re: /^\/links(?:\.html|\/)?$/, g: 1 },
     { href: "games.html", label: "网站集成", re: /^\/games\.html$/, g: 2 },
     { href: "music.html", label: "音乐律动", re: /^\/music\.html$/, g: 2 },
     { href: "memory/", label: "记忆宝", re: /^\/memory(\/|$)/, g: 2 },

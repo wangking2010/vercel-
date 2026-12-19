@@ -199,6 +199,12 @@ check('沙箱可加载相对资源', assetRes.statusCode === 200 && assetRes.hea
 check("线上入口 /site/:path* 能取到网页", entryRes.statusCode === 200 && entryRes.raw().toString() === pageHtml);
 
 console.log("\n[6c] yjy币签到系统");
+delete process.env.MB_ENABLE_CHECKIN;
+for (const [method, path] of [["GET", "/api/checkin"], ["POST", "/api/checkin"], ["POST", "/api/checkin/bonus"], ["POST", "/api/checkin/suggestion"], ["POST", "/api/deep?__p=checkin/bonus"]]) {
+  const closed = await call(method, path, { headers: auth });
+  check("关闭签到：" + method + " " + path, closed.statusCode === 410);
+}
+process.env.MB_ENABLE_CHECKIN = "1";
 const todayCN = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const yesterdayCN = () => new Date(Date.now() + 8 * 3600e3 - 86400000).toISOString().slice(0, 10);
 const postJson = (path, payload, headers = auth) => call("POST", path, { headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -246,6 +252,7 @@ response = await postJson("/api/checkin/suggestion", { text: "这是一个足够
 check("每周建议奖励只能领一次", response.statusCode === 409, response.payload());
 check("签到流水记账", (wall()?.logs || []).length >= 5);
 check("账本走 mb_meta 无需新表", db.mb_meta.some(row => row.k === walletKey));
+delete process.env.MB_ENABLE_CHECKIN;
 
 console.log("\n[7] 聊天");
 response = await call("GET", "/api/chat?peer=group", { headers: auth });

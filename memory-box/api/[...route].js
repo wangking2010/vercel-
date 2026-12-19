@@ -1567,6 +1567,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (/^\/api\/checkin(?:\/|$)/i.test(route) && process.env.MB_ENABLE_CHECKIN !== "1") {
+      return fail(res, 410, "签到功能已关闭");
+    }
     if (route === "/api/sbsession") return await sbsession(req, res);
     await boot();
 

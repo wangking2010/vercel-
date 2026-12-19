@@ -5,6 +5,7 @@
     }
   },
   "redirects": [
+    { "source": "/welcome.html", "has": [{ "type": "query", "key": "links", "value": "1" }], "destination": "/links.html", "permanent": false },
     { "source": "/openwebui", "destination": "/ai.html", "permanent": false },
     { "source": "/openwebui/", "destination": "/ai.html", "permanent": false }
   ],

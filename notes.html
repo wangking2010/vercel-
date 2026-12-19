@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>澪的角色笔记 · 椋羽</title>
+<link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="assets/character-notes.css">
+<script src="assets/mb-auth.js"></script><script src="assets/guard.js"></script>
+</head>
+<body>
+<nav class="glass"><div class="logo">※ <b>椋羽</b></div><div class="menu"><a href="home.html">小站主页</a><a href="image.html">图片工作室</a><a href="notes.html" aria-current="page">角色笔记</a></div><div class="right"><button class="icon-btn" data-theme-toggle aria-label="切换深浅主题">切换主题</button></div></nav>
+<main class="mio">
+  <header class="mio-hero"><div><p class="mio-kicker">MIO / FIELD NOTES</p><h1>澪的角色笔记</h1><p>一段文字、一张图，或者一个没想通的问题。把它们整理成一张图文笔记。</p></div></header>
+  <div class="mio-work">
+    <section class="mio-editor" aria-label="笔记编辑">
+      <form id="note-form">
+        <label for="note-title">标题</label><input id="note-title" maxlength="38" placeholder="给这页笔记起个名字">
+        <label for="note-source">内容 / 提示词</label><textarea id="note-source" maxlength="2800" rows="7" placeholder="贴上自己的笔记，或写下想让澪帮你整理的问题……"></textarea>
+        <label for="note-file">附图（可选）</label><input id="note-file" type="file" accept="image/png,image/jpeg,image/webp">
+        <p class="mio-muted">PNG / JPG / WebP。启用角色回答时，文字和附图会发送给小站配置的对话模型。</p>
+        <div class="mio-select"><label>配色<select id="note-style"><option value="sea">海风青金</option><option value="rose">暖霞蜜桃</option><option value="night">暮色紫金</option></select></label><label>布局<select id="note-layout"><option value="margin">页边插画</option><option value="journal">手账插图</option><option value="cover">横幅封面</option></select></label></div>
+        <label class="mio-check"><input type="checkbox" id="note-reply" checked> 同时生成澪的文字回答</label>
+        <div class="mio-actions"><button type="submit" id="note-make" disabled>生成并归档笔记</button><a href="image.html">打开图片工作室</a></div>
+        <p class="mio-muted" id="note-status" role="status" aria-live="polite">正在确认登录状态…</p>
+      </form>
+      <details id="note-settings"><summary>绘图与角色设置</summary>
+        <label for="note-prompt">当前配色的插画提示词</label><textarea id="note-prompt" rows="4" maxlength="700"></textarea>
+        <label for="note-persona">角色口吻</label><textarea id="note-persona" rows="3" maxlength="400"></textarea>
+        <label class="mio-check"><input type="checkbox" id="note-art"> 本次同时生成同角色的新动作插画</label>
+        <p class="mio-muted" id="note-art-info">默认复用角色定稿。开启后使用小站图片工作室的参考图模式，并消耗一次生图额度。</p>
+        <button id="note-save-settings" type="button" disabled>保存我的设置</button><p id="note-settings-status" class="mio-muted" role="status"></p>
+      </details>
+    </section>
+    <section class="mio-result" aria-label="笔记预览">
+      <div class="mio-preview" id="note-preview"><img src="assets/mio-cover.jpg" alt="澪在海边露台迎风回望"><div><span>角色定稿 · 澪</span><p>生成的笔记会出现在这里。</p></div></div>
+      <div class="mio-actions" id="note-output" hidden><a id="note-download" download>下载笔记图片</a><button id="note-retry" type="button" hidden>重试归档</button></div>
+      <section id="note-answer-wrap" class="mio-answer" hidden><h2>澪的回答</h2><p id="note-answer"></p></section>
+    </section>
+  </div>
+  <section class="mio-library" aria-label="我的笔记库"><header><div><p class="mio-kicker">ARCHIVE</p><h2>我的笔记库</h2></div><button type="button" id="note-refresh" disabled>刷新</button></header><p id="note-library-status" class="mio-muted" role="status">正在加载…</p><ul id="note-library"></ul></section>
+</main>
+<script src="assets/theme.js"></script><script src="assets/nav.js"></script>
+<script type="module" src="assets/character-notes.js"></script>
+</body>
+</html>

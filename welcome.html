@@ -6,8 +6,9 @@
 <title>欢迎来到椋羽</title>
 <link rel="stylesheet" href="assets/theme.css">
 <script>
-  // 已经登录的人不用再看引导页；管理员可用 ?edit=1 改文案，登录用户可用 ?links=1 管理友情链接
-  if (localStorage.getItem("mb_token") && !/[?&](edit=1|links=1)/.test(location.search)) location.replace("index.html");
+  const params = new URLSearchParams(location.search);
+  if (params.get('links') === '1') location.replace('/links.html');
+  else if (localStorage.getItem('mb_token') && params.get('edit') !== '1') location.replace('/home.html');
 </script>
 <style>
   /* ================= 本页独立配色：白底 · 靛蓝主色 ================= */
@@ -433,6 +434,7 @@
       <span class="tip">以下内容由管理员维护 · 点击标题展开细则</span>
       <button class="tool-btn" id="toggle-all" type="button">全部展开</button>
     </div>
+    <p><a href="/links.html">查看友情链接 ↗</a></p>
     <div id="sections"><div class="acc"><div class="acc-inner"><p>正在载入内容…</p></div></div></div>
     <div id="changelog"></div>
   </main>
@@ -483,23 +485,6 @@
   </div>
 </div>
 
-<!-- 友情链接添加/编辑面板（登录用户可加，管理员可改） -->
-<div class="editor" id="link-editor">
-  <div class="editor-card" style="max-width:520px">
-    <h3 id="link-editor-title">添加友情链接</h3>
-    <div class="sub">链接对所有人生效。添加后不能由普通用户删减；管理员可以修改。</div>
-    <div class="edit-sec">
-      <input type="text" id="link-name" placeholder="站点名称，例如：洛谷题库" maxlength="40">
-      <input type="url" id="link-url" placeholder="https://…（完整网址）" maxlength="400">
-      <input type="text" id="link-desc" placeholder="一句话介绍（选填）" maxlength="120">
-    </div>
-    <div class="editor-note" id="link-note"></div>
-    <div class="edit-foot">
-      <button class="ghost" type="button" id="link-cancel">取消</button>
-      <button class="primary" type="button" id="link-save">保存</button>
-    </div>
-  </div>
-</div>
 
 <script>
 /* ================= 密集粒子网络（鼠标可扰动，效果更明显） ================= */
@@ -714,7 +699,7 @@ document.getElementById("mail-do").onclick = async () => {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const escAttr = s => esc(s).replace(/'/g, "&#39;");
 
-  const state = { site: null, admin: false, loggedIn: false, links: [] };
+  const state = { site: null, admin: false };
 
   const FALLBACK = {
     sections: [{
@@ -732,17 +717,6 @@ document.getElementById("mail-do").onclick = async () => {
         (m, pre, host) => `${pre}<a href="https://${host}" target="_blank" rel="noopener noreferrer">${host}</a>`);
   }
 
-  function renderLinkCard() {
-    const list = state.links || [];
-    const items = list.map((l, i) => `<div class="link-card" data-i="${i}">
-      <a href="${escAttr(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name || l.url)} ↗</a>
-      <small>${esc(l.desc || "")}</small>
-      ${l.by ? `<span class="by">由 ${esc(l.by)} 添加</span>` : ""}
-      ${state.admin ? `<div class="link-tools"><button type="button" data-link-edit="${i}">修改</button><button type="button" data-link-remove="${i}">删除</button></div>` : ""}
-    </div>`).join("");
-    return `<div class="link-grid">${items}</div>${state.loggedIn ? '<button class="tool-btn link-add" id="add-link" type="button">＋ 添加友情链接</button>' : ""}`;
-  }
-
   function accHead(index, title, en, countText) {
     return `<button class="acc-head" type="button">
       <span class="mark"></span><span class="idx">${index}</span><h2>${esc(title)}</h2>
@@ -753,14 +727,14 @@ document.getElementById("mail-do").onclick = async () => {
   }
 
   function renderSections(list) {
-    $("sections").innerHTML = list.map((s, i) => {
+    $("sections").innerHTML = list.filter(s => s.id !== "links").map((s, i) => {
       const idx = String(i + 1).padStart(2, "0");
       const total = (s.paragraphs?.length || 0) + (s.faq?.length || 0);
       const body = [
         s.lead ? `<div class="lead">${linkify(s.lead)}</div>` : "",
         ...(s.paragraphs || []).map(p => `<p>${linkify(p)}</p>`),
         ...(s.faq || []).map(f => `<div class="qa"><div class="q"><i>Q</i><span>${esc(f.q)}</span></div><div class="a">${linkify(f.a)}</div></div>`),
-        s.id === "links" ? renderLinkCard() : ""
+        ""
       ].join("");
       return `<div class="acc${i < 2 ? " open" : ""}">${accHead(idx, s.title, s.en, total + " 条")}
         <div class="acc-body"><div class="acc-inner">${body}</div></div></div>`;
@@ -782,15 +756,10 @@ document.getElementById("mail-do").onclick = async () => {
 
   async function load() {
     try {
-      const [site, links] = await Promise.all([
-        MB.api("/site"),
-        MB.api("/links").catch(() => ({ links: [] }))
-      ]);
+      const site = await MB.api("/site");
       state.site = site;
-      state.links = links.links || [];
     } catch (_) {
       state.site = FALLBACK;
-      state.links = [];
     }
     renderSections(state.site.sections || []);
     renderLog(state.site.changelog || []);
@@ -895,55 +864,9 @@ document.getElementById("mail-do").onclick = async () => {
     }
   });
 
-  /* ---------- 友情链接：添加 / 管理员修改 ---------- */
-  let editingLink = -1;
-  function openLinkEditor(index = -1) {
-    editingLink = index;
-    const l = state.links[index] || {};
-    $("link-editor-title").textContent = index < 0 ? "添加友情链接" : "修改友情链接";
-    $("link-name").value = l.name || "";
-    $("link-url").value = l.url || "";
-    $("link-desc").value = l.desc || "";
-    $("link-note").textContent = "";
-    $("link-editor").classList.add("on");
-  }
-  $("link-cancel").onclick = () => $("link-editor").classList.remove("on");
-  $("link-save").onclick = async () => {
-    const payload = {
-      action: editingLink < 0 ? "add" : "edit",
-      index: editingLink,
-      name: $("link-name").value.trim(),
-      url: $("link-url").value.trim(),
-      desc: $("link-desc").value.trim()
-    };
-    if (!payload.url) { $("link-note").textContent = "请填写网址"; return; }
-    $("link-save").disabled = true;
-    try {
-      const data = await MB.api("/links", { method: "POST", json: payload });
-      state.links = data.links || [];
-      renderSections(state.site.sections || []);
-      $("link-editor").classList.remove("on");
-    } catch (e) { $("link-note").textContent = e.message; }
-    finally { $("link-save").disabled = false; }
-  };
-  document.addEventListener("click", async event => {
-    if (event.target.closest("#add-link")) { openLinkEditor(); return; }
-    const edit = event.target.closest("[data-link-edit]");
-    if (edit) { openLinkEditor(Number(edit.dataset.linkEdit)); return; }
-    const del = event.target.closest("[data-link-remove]");
-    if (del && confirm("确定删除这条友情链接？")) {
-      try {
-        const data = await MB.api("/links", { method: "POST", json: { action: "remove", index: Number(del.dataset.linkRemove) } });
-        state.links = data.links || [];
-        renderSections(state.site.sections || []);
-      } catch (e) { alert(e.message); }
-    }
-  });
-
   (async function start() {
     try {
       const session = await MB.session();
-      state.loggedIn = !!session?.user;
       state.admin = !!session?.admin;
     } catch (_) { /* 未登录：保持访客视图 */ }
     await load();

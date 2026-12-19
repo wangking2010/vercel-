@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>友情链接 · 椋羽</title>
+  <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('ui_prefs_v1') || '{}').theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (_) {}</script>
+  <link rel="stylesheet" href="/assets/theme.css">
+  <style>
+    body{font-family:var(--font-ui)} .directory{max-width:960px;margin:0 auto;padding:28px 18px 56px}.intro{padding:clamp(24px,6vw,54px);border:1px solid var(--line);border-radius:24px;background:var(--glass);margin:24px 0}.eyebrow{color:var(--accent);letter-spacing:.22em;font-size:.8rem}h1{font-size:clamp(2.4rem,8vw,4rem);margin:.2em 0}.intro p,.card p,#status{color:var(--ink-soft)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.card{border:1px solid var(--line);background:var(--glass);border-radius:16px;padding:17px;overflow-wrap:anywhere}.card a{font-weight:bold;color:var(--accent)}.card p{line-height:1.55;margin:8px 0}.tools{display:flex;gap:8px;flex-wrap:wrap}.heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}dialog{max-width:min(440px,90vw);width:100%;border:1px solid var(--line);border-radius:16px;padding:24px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}label{display:block;margin:12px 0}input{display:block;width:100%;box-sizing:border-box;padding:9px;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px}.tools button{cursor:pointer}[hidden]{display:none!important}
+  </style>
+  <script src="/assets/mb-auth.js" defer></script>
+  <script src="/assets/nav.js" defer></script>
+  <script src="/assets/friend-links.js" defer></script>
+</head>
+<body>
+  <main class="directory">
+    <nav class="glass" aria-label="站内导航"><div class="menu"><a href="/home.html">小站首页</a></div></nav>
+    <header class="intro"><div class="eyebrow">QWWQ / LINKS</div><h1>友情链接</h1><p>别的地方也能找到我。把常去的角落，收进这张书签页。</p></header>
+    <section aria-labelledby="featured"><h2 id="featured">站长推荐</h2><div class="grid">
+      <article class="card"><a href="https://qwwq.flarum.cloud/" target="_blank" rel="noopener noreferrer">我的论坛 ↗</a><p>长期讨论、灌水，以及一些不方便放在站内的内容。</p></article>
+      <article class="card"><a href="https://www.workbuddy.cn/" target="_blank" rel="noopener noreferrer">WorkBuddy ↗</a><p>本站的开发搭子。</p></article>
+    </div></section>
+    <section aria-labelledby="community"><div class="heading"><h2 id="community">大家分享的链接</h2><button type="button" class="icon-btn" id="add" hidden>＋ 添加友情链接</button></div><p id="status" role="status">正在加载…</p><button type="button" class="icon-btn" id="retry" hidden>重试</button><div class="grid" id="links"></div></section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title"><form id="link-form"><h2 id="editor-title">添加友情链接</h2><label>名称<input name="name" maxlength="60" required></label><label>网址<input name="url" inputmode="url" maxlength="400" placeholder="https://" required></label><label>简介<input name="desc" maxlength="160"></label><p id="form-status" role="status"></p><div class="tools"><button type="button" class="icon-btn" id="cancel">取消</button><button type="submit" class="btn-solid" id="save">保存</button></div></form></dialog>
+</body>
+</html>
