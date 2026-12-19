@@ -172,6 +172,30 @@ const entryReq = makeReq("GET", `/api/rawsite/${siteToken}/users/aaa/site/index.
 entryReq.query = { file: [siteToken, "users", "aaa", "site", "index.html"] };
 const entryRes = makeRes();
 await siteEntry(entryReq, entryRes);
+const singleAuth = await call('POST', '/api/grant', {headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({path:'/users/aaa/site/index.html'})});
+const singleURL = '/api/rawsite?' + new URLSearchParams({grant:singleAuth.payload().token,p:'/users/aaa/site/index.html'});
+const singleHead = await call('HEAD', singleURL);
+check('单文件预览探测', singleHead.statusCode === 200 && /sandbox/.test(singleHead.headers['content-security-policy']));
+check('单文件预览回读', (await call('GET',singleURL)).raw().toString() === pageHtml);
+const special = '中文 + 100%25 & #.html';
+const specialPath = '/users/aaa/site/' + special;
+await call('PUT', '/api/file?path=' + encodeURIComponent(specialPath) + '&create=1', { headers: auth, body: pageHtml });
+for (const [label, url, query] of [
+  ['原始 URL', `/site/${siteToken}/users/aaa/site/${encodeURIComponent(special)}?v=1`, {}],
+  ['重写 URL', `/api/rawsite/${siteToken}/users/aaa/site/${encodeURIComponent(special)}`, {}],
+  ['单字符串参数', '/api/rawsite', {file: siteToken + specialPath}],
+  ['分段参数', '/api/rawsite', {file: [siteToken, ...specialPath.slice(1).split('/')]}]
+]) {
+  const request = makeReq('GET', url), result = makeRes();
+  request.url = url; // 此入口独立于 /api/mb，撤销 makeReq 的默认挂载。
+  request.query = query;
+  await siteEntry(request, result);
+  check('网页特殊文件名：' + label, result.statusCode === 200 && result.raw().toString() === pageHtml);
+}
+const assetReq = makeReq('GET', `/site/${siteToken}/users/aaa/site/style.css`), assetRes = makeRes();
+assetReq.headers.origin = 'null';
+await siteEntry(assetReq, assetRes);
+check('沙箱可加载相对资源', assetRes.statusCode === 200 && assetRes.headers['access-control-allow-origin'] === 'null');
 check("线上入口 /site/:path* 能取到网页", entryRes.statusCode === 200 && entryRes.raw().toString() === pageHtml);
 
 console.log("\n[6c] yjy币签到系统");

@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { installFakeSupabase, db, objects } from "./fake-supabase.mjs";
 
-Object.assign(process.env, { SUPABASE_URL: "https://fake.supabase.test", SUPABASE_SERVICE_ROLE_KEY: "fake-service", MB_ADMIN_PASSWORD: "test-password", MB_DIRECT_LOCAL: "0", B2_ENDPOINT: "https://s3.us-east-005.backblazeb2.com", B2_REGION: "us-east-005", B2_BUCKET: "qwwq-files", B2_KEY_ID: "mock-id", B2_APP_KEY: "mock-secret" });
+Object.assign(process.env, { SUPABASE_URL: "https://fake.supabase.test", SUPABASE_SERVICE_ROLE_KEY: "fake-service", MB_ADMIN_PASSWORD: "test-password", MB_DIRECT_LOCAL: "0", MB_UPLOAD_DIRECT: "1", B2_ENDPOINT: "https://s3.us-east-005.backblazeb2.com", B2_REGION: "us-east-005", B2_BUCKET: "qwwq-files", B2_KEY_ID: "mock-id", B2_APP_KEY: "mock-secret" });
 installFakeSupabase();
 const supabaseFetch = globalThis.fetch;
 const b2Objects = new Map();
@@ -146,6 +146,16 @@ check("匿名签名被拒", response.statusCode === 401);
 const before = b2Calls;
 response = await mb("POST", "upload/sign", alice.token, { path: "/users/bob/a.txt", create: true, size: 5 });
 check("跨用户路径无法签名且不访问 B2", response.statusCode === 403 && before === b2Calls);
+// 验证默认中转和显式直传两种部署，不能把代理票据当成 B2 地址。
+delete process.env.MB_UPLOAD_DIRECT;
+const proxyPath = '/users/alice/preview.html';
+const proxy = (await mb('POST', 'upload/sign', alice.token, { path: proxyPath, create: true, size: 5 })).data;
+check('默认经站内中转', proxy.upload === '/api/mb/upload/proxy?ticket=' + proxy.ticket);
+const putProxy = await call(memory, 'PUT', proxy.upload, '', Buffer.from('hello'));
+check('中转写入 B2', putProxy.statusCode === 200);
+check('中转提交', (await mb('POST', 'upload/commit', alice.token, { path: proxyPath, create: true, ticket: proxy.ticket })).statusCode === 200);
+check('中转文件回读', (await mb('GET', 'file?path=' + encodeURIComponent(proxyPath), alice.token)).data === 'hello');
+process.env.MB_UPLOAD_DIRECT = '1';
 let signed = (await mb("POST", "upload/sign", alice.token, { path: "/users/alice/a.txt", create: true, size: 5 })).data;
 check("签名限定用户哈希与暂存对象，不包含应用密钥", signed.upload.includes("/memory/") && signed.upload.includes("/staging/") && !signed.upload.includes("mock-secret"));
 let tampered = new URL(signed.upload); tampered.pathname = tampered.pathname.replace("/staging/", "/objects/");

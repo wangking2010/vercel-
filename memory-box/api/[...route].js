@@ -423,6 +423,9 @@ export async function serveSiteFile(req, res, { token, p }) {
   };
   // 只给网页文档加沙箱：就算有人把 /site/... 直接粘进地址栏单独打开，
   // 它也是一个不透明源，读不到本站的 Cookie 与 localStorage。
+  // 隔离 iframe 的 ES 模块、字体和 fetch 使用不透明来源。仅限已授权的预览响应。
+  if (req.headers.origin === 'null') headers['Access-Control-Allow-Origin'] = 'null';
+  headers['Vary'] = 'Origin';
   if (WEB_DOC.test(type)) {
     headers["Content-Security-Policy"] = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads";
   }
@@ -675,7 +678,7 @@ async function proxyUpload(req, res, url) {
     method: "PUT",
     headers: {
       ...(signed.headers || {}),
-      "x-upsert": "true",
+      ...(row.storage.provider === 'supabase' ? { 'x-upsert': 'true' } : {}),
       "content-type": String(req.headers["content-type"] || mime(row.path) || "application/octet-stream"),
     },
     body: buffer,

@@ -22,7 +22,9 @@ test('图片保存用字符串账号，签名与确认沿用同一会话', async
   });
   vm.runInContext(save, context);
   await listener();
-  assert.deepEqual(calls.map(([path]) => path), ['/upload/sign', '/ticket', '/upload/commit']);
+  assert.deepEqual(calls.map(([path]) => path), ['/upload/sign', '/ticket', '/upload/commit', '/ai-history']);
+  assert.equal(calls[3][1].json.path, calls[0][1].json.path);
+  assert.equal(calls[3][1].headers.Authorization, 'Bearer original');
   assert.match(calls[0][1].json.path, /^\/users\/test-user\/图片工作室\//);
   assert.equal(calls[2][1].json.path, calls[0][1].json.path);
   assert.equal(calls[2][1].headers.Authorization, 'Bearer original');
