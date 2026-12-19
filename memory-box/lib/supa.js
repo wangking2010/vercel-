@@ -50,7 +50,8 @@ export async function db(table, query = "", options = {}) {
     method = "GET",
     body,
     prefer = method === "GET" ? undefined : "return=representation",
-    headers = {}
+    headers = {},
+    signal
   } = options;
   const url = `${SUPABASE_URL}/rest/v1/${table}${query ? (query.startsWith("?") ? query : "?" + query) : ""}`;
   const response = await request(url, {
@@ -60,7 +61,8 @@ export async function db(table, query = "", options = {}) {
       ...(prefer ? { Prefer: prefer } : {}),
       ...headers
     }),
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: body === undefined ? undefined : JSON.stringify(body),
+    ...(signal ? { signal } : {})
   });
   if (method === "HEAD" || response.status === 204) return null;
   const text = await response.text();

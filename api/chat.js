@@ -11,6 +11,9 @@
 //   3. 某个模型曾拒绝 reasoning_effort，就记住它，不再重复发一遍
 //   4. 响应头 X-Attempts 告诉前端「这次到底发了几次上游请求」
 
+import { randomUUID } from 'node:crypto';
+import { meter, usagePage, usageStats, pricesPage, loadRules } from './_lib/usage.js';
+import { priceFor, fxRate } from './_lib/pricing.js';
 import { prepareAccess, aiFetch } from "./_lib/access.js";
 import { identity } from "../memory-box/lib/auth.js";
 import { getSecret } from "../memory-box/lib/secrets.js";
@@ -63,6 +66,20 @@ const TOTAL_MAX      = 55000;   // 单次回答总时长上限 55 秒，给自�
 const cached = {};            // base_url -> 已验证可用的模型
 const noEffort = new Set();   // 拒绝过 reasoning_effort 的模型
 
+// 站长价格规则进程内缓存：无服务器实例复用期间避免每次对话都读库。
+let priceCache = { at: 0, value: null };
+async function pricingContext() {
+  if (!priceCache.value || Date.now() - priceCache.at > 60000) {
+    try {
+      const overrides = await loadRules();
+      priceCache = { at: Date.now(), value: { overrides, env: process.env, fx: fxRate() } };
+    } catch {
+      priceCache = { at: Date.now(), value: { overrides: {}, env: process.env, fx: fxRate() } };
+    }
+  }
+  return priceCache.value;
+}
+
 const BAD_WORDS = /image|audio|video|embedding|tts|live|thinking|aqa|learnlm|gemma/i;
 const GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
 // GitHub Models 的模型 ID 必须带厂商前缀，裸名会直接校验失败
@@ -100,18 +117,26 @@ export default async function handler(req, res) {
   if (/[?&]tts=1(&|$)/.test(req.url || "")) return handleTts(req, res);
 
   const mode = new URL(req.url || "/", "https://local.invalid").searchParams;
+  if (mode.get('usage') === '1') return usagePage(req, res, mode);
+  if (mode.get('stats') === '1') return usageStats(req, res, mode);
+  if (mode.get('prices') === '1') return pricesPage(req, res, mode);
   if (mode.get("catalog") === "1") return sharedCatalog(req, res);
-  if (mode.get("shared") === "1") {
-    const access = await prepareAccess(req, res, { chat: true, resolveShared: sharedModel });
-    if (!access) return;
-    const { requested, apiKey, baseURL, messages } = access;
-    const result = await tryStream(requested, apiKey, baseURL, messages, res, false, Date.now() + TOTAL_MAX);
-    if (!result.ok) res.status(result.status === 429 ? 429 : 502).json({ error: result.status === 429 ? "该模型已达到额度或频率上限。" : "所选模型无法完成对话，请切换模型或联系管理员。" });
-    return;
+  const shared = mode.get("shared") === "1";
+  const lifecycle = new AbortController();
+  const closed = () => { if (!res.writableEnded) lifecycle.abort('cancelled'); };
+  res.once?.('close', closed);
+  try {
+    if (!shared) await injectSavedKey(req);
+    if (lifecycle.signal.aborted || res.destroyed) return;
+    const access = await prepareAccess(req, res, { chat: true, ...(shared ? { resolveShared: sharedModel } : {}) });
+    if (!access || lifecycle.signal.aborted || res.destroyed) return;
+    await runChat(access, res, lifecycle.signal, shared);
+  } finally {
+    res.off?.('close', closed);
   }
-  await injectSavedKey(req);
-  const access = await prepareAccess(req, res, { chat: true });
-  if (!access) return;
+}
+
+async function runChat(access, res, signal, shared) {
   const { apiKey: API_KEY, baseURL: BASE_URL, requested, fast, messages, provider } = access;
 
   // 主模型：用户明确指定 > 上次验证可用 > 该来源的默认模型
@@ -119,10 +144,23 @@ export default async function handler(req, res) {
   const deadline = Date.now() + TOTAL_MAX;   // 所有尝试共享这 55 秒预算
   let attempts = 0;
   let lastErr = "";
+  const requestId = randomUUID();
+  res.setHeader('X-Request-Id', requestId);
+  // 计价上下文：站长覆盖规则（进程内缓存）+ 汇率。失败时退回环境变量/内置目录，不影响对话。
+  const ctx = await pricingContext();
+  const priced = { ...access, requestId, requested: requested || primary,
+    pricing: (usage, model) => priceFor(usage, access.channel, model, ctx),
+    feature: access.feature || 'chat' };
+  const attemptChat = model => tryStream(priced, model, API_KEY, BASE_URL, messages, res, fast, deadline, signal, () => {
+    res.setHeader('X-Attempts', String(++attempts));
+  });
 
-  attempts++;
-  res.setHeader("X-Attempts", String(attempts));
-  let r = await tryStream(primary, API_KEY, BASE_URL, messages, res, fast, deadline);
+  let r = await attemptChat(primary);
+  if (signal.aborted || res.destroyed) return;
+  if (shared) {
+    if (!r.ok) res.status(r.status === 429 ? 429 : 502).json({ error: r.status === 429 ? '该模型已达到额度或频率上限。' : '所选模型无法完成对话，请切换模型或联系管理员。' });
+    return;
+  }
   if (r.ok) { cached[BASE_URL] = primary; return; }
   if (r.fatal) { res.status(r.status).json({ error: r.err, attempts }); return; }
   if (r.status === 429) { res.status(429).json({ error: quotaMessage(provider), attempts }); return; } // 不烧别的模型额度
@@ -137,9 +175,8 @@ export default async function handler(req, res) {
 
   for (const model of queue.slice(0, 3)) {
     if (Date.now() > deadline - 8000) break;   // 余量不够，别再拿额度去撞
-    attempts++;
-    res.setHeader("X-Attempts", String(attempts));
-    r = await tryStream(model, API_KEY, BASE_URL, messages, res, fast, deadline);
+    r = await attemptChat(model);
+    if (signal.aborted || res.destroyed) return;
     if (r.ok) { cached[BASE_URL] = model; return; }
     if (r.fatal) { res.status(r.status).json({ error: r.err, attempts }); return; }
     if (r.status === 429) { res.status(429).json({ error: quotaMessage(provider), attempts }); return; }
@@ -148,12 +185,14 @@ export default async function handler(req, res) {
 
   // 最后：查一次模型列表，挑稳定版 Flash，再试一次（时间不够就跳过）
   if (provider !== "github" && Date.now() < deadline - 12000) {
-    const discovered = await discoverFlashModel(API_KEY, BASE_URL);
+    const discovered = await discoverFlashModel(API_KEY, BASE_URL, signal);
+    if (signal.aborted || res.destroyed) return;
     if (discovered && discovered !== primary && !queue.includes(discovered)) {
-      attempts++;
-      res.setHeader("X-Attempts", String(attempts));
-      r = await tryStream(discovered, API_KEY, BASE_URL, messages, res, fast, deadline);
+      r = await attemptChat(discovered);
+      if (signal.aborted || res.destroyed) return;
       if (r.ok) { cached[BASE_URL] = discovered; return; }
+      if (r.fatal) { res.status(r.status).json({ error: r.err, attempts }); return; }
+      if (r.status === 429) { res.status(429).json({ error: quotaMessage(provider), attempts }); return; }
       lastErr = r.err;
     }
   }
@@ -161,119 +200,109 @@ export default async function handler(req, res) {
   res.status(502).json({ error: "没有找到可用的模型。最后错误: " + (lastErr || "未知"), attempts });
 }
 
-async function rawPost(model, API_KEY, BASE_URL, messages, fast, withEffort, deadline) {
-  const payload = { model, messages, stream: true };
-  const effort = withEffort ? reasoningEffortFor(model, fast) : null;
-  if (effort) payload.reasoning_effort = effort;
-
-  const budget = Math.max(3000, Math.min(CONNECT_TIMEOUT, deadline - Date.now()));
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), budget);
-  try {
-    const upstream = await aiFetch(`${BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${API_KEY}`
-      },
-      body: JSON.stringify(payload),
-      signal: ctrl.signal
-    });
-    clearTimeout(timer);
-    return { upstream, usedEffort: !!effort, ctrl };
-  } catch (e) {
-    clearTimeout(timer);
-    throw new Error(e.name === "AbortError" ? "连不上上游接口（12 秒无响应），可能是地址写错或被网络拦截" : e.message);
-  }
-}
-
-async function tryStream(model, API_KEY, BASE_URL, messages, res, fast, deadline) {
-  let upstream, ctrl, text = "";
-
-  try {
-    const first = await rawPost(model, API_KEY, BASE_URL, messages, fast, true, deadline);
-    upstream = first.upstream;
-    ctrl = first.ctrl;
-
-    // 该模型不接受 reasoning_effort -> 记住它，去掉参数重发（每个实例只重发这一次）
-    if (!upstream.ok && first.usedEffort && (upstream.status === 400 || upstream.status === 422)) {
-      text = await upstream.text().catch(() => "");
-      if (/reasoning|thinking|unknown|unsupported|invalid/i.test(text)) {
-        noEffort.add(model);
-        const retry = await rawPost(model, API_KEY, BASE_URL, messages, fast, false, deadline);
-        upstream = retry.upstream;
-        ctrl = retry.ctrl;
-        text = "";
-      }
-    }
-  } catch (e) {
-    return { ok: false, err: "上游请求失败: " + e.message };
-  }
-
-  if (!upstream.ok || !upstream.body) {
-    if (!text) text = await upstream.text().catch(() => "");
-    if (upstream.status === 401 || upstream.status === 403) {
-      return { ok: false, fatal: true, status: upstream.status, err: `API Key 被拒绝(${upstream.status})，请检查 Key 是否正确: ${text.slice(0, 300)}` };
-    }
-    return { ok: false, status: upstream.status, err: `模型 ${model}(${upstream.status}): ${text.slice(0, 200)}` };
-  }
-
-  res.status(200);
-  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-  res.setHeader("Cache-Control", "no-cache, no-transform");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
-  if (typeof res.flushHeaders === "function") res.flushHeaders();
-
-  // 直接把一句话当成回答推给前端（用于超时/空响应的兜底提示）
-  const say = msg => {
+async function tryStream(access, model, API_KEY, BASE_URL, messages, res, fast, deadline, client, onAttempt) {
+  let includeUsage = true, useEffort = true;
+  while (!client.aborted && !res.destroyed && Date.now() < deadline) {
+    const ctrl = new AbortController();
+    const signal = AbortSignal.any([client, ctrl.signal]);
+    const timeout = setTimeout(() => ctrl.abort('timeout'), Math.max(0, deadline - Date.now()));
+    const connect = setTimeout(() => ctrl.abort('connect-timeout'), CONNECT_TIMEOUT);
+    const audit = meter(access, model);
+    let streaming = false, ping, reader, gotAny = false;
+    let status = 'network';
     try {
-      res.write("data: " + JSON.stringify({ choices: [{ delta: { content: msg } }] }) + "\n\n");
-    } catch (_) {}
-  };
-
-  // 长时间无数据时发 SSE 注释心跳，防止代理/浏览器判定连接超时
-  const ping = setInterval(() => {
-    try { res.write(": ping\n\n"); } catch (_) {}
-  }, 5000);
-
-  const reader = upstream.body.getReader();
-  let gotAny = false;
-  let stoppedBy = "";   // timeout | idle | 空
-
-  try {
-    while (true) {
-      if (Date.now() > deadline) { stoppedBy = "timeout"; break; }
-      const idle = setTimeout(() => ctrl.abort(), IDLE_TIMEOUT);
-      let chunk;
-      try {
-        chunk = await reader.read();
-      } finally {
-        clearTimeout(idle);
+      const payload = { model, messages, stream: true };
+      if (includeUsage) payload.stream_options = { include_usage: true };
+      const effort = useEffort ? reasoningEffortFor(model, fast) : null;
+      if (effort) payload.reasoning_effort = effort;
+      onAttempt();
+      const upstream = await aiFetch(`${BASE_URL}/chat/completions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${API_KEY}` },
+        body: JSON.stringify(payload), signal
+      });
+      if (signal.aborted) throw signal.reason;
+      if (!upstream.ok || !upstream.body) {
+        const code = upstream.status;
+        status = upstream.ok ? 'empty' : 'http-' + code;
+        // Only read errors needed for compatibility. Keep the connect timer during that read.
+        if ([400, 422].includes(code)) {
+          reader = upstream.body?.getReader();
+          const text = reader ? await readErrorPrefix(reader) : '';
+          if (signal.aborted) throw signal.reason;
+          if (includeUsage && /stream_options|include_usage/i.test(text)) {
+            includeUsage = false; status = 'retry-' + code; continue;
+          }
+          if (effort && /reasoning|thinking|unknown|unsupported|invalid/i.test(text)) {
+            noEffort.add(model); useEffort = false; status = 'retry-' + code; continue;
+          }
+        }
+        const fatal = [401, 403].includes(code);
+        return { ok: false, status: code, fatal, err: fatal ? `API Key 被拒绝(${code})，请检查 Key 是否正确` : `上游返回 HTTP ${code}` };
       }
-      if (chunk.done) break;
-      gotAny = true;
-      res.write(Buffer.from(chunk.value));
+      clearTimeout(connect);
+      reader = upstream.body.getReader();
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      streaming = true;
+      res.flushHeaders?.();
+      ping = setInterval(() => {
+        if (!client.aborted && !res.destroyed) {
+          try { res.write(': ping\n\n'); } catch { ctrl.abort('cancelled'); }
+        }
+      }, 5000);
+      for (;;) {
+        const idle = setTimeout(() => ctrl.abort('idle'), IDLE_TIMEOUT);
+        let chunk;
+        try { chunk = await reader.read(); } finally { clearTimeout(idle); }
+        if (signal.aborted) throw signal.reason;
+        if (chunk.done) break;
+        gotAny = true;
+        audit.feed(chunk.value);
+        res.write(Buffer.from(chunk.value));
+      }
+      status = gotAny ? 'ok' : 'empty';
+    } catch {
+      status = client.aborted || res.destroyed ? 'cancelled' : signal.aborted ? signal.reason : 'network';
+      if (!streaming) return { ok: false, err: status === 'connect-timeout' ? '连接上游超时' : '上游请求失败' };
+    } finally {
+      clearTimeout(connect); clearTimeout(timeout); clearInterval(ping);
+      ctrl.abort();
+      // Don't let a broken stream's cancellation delay the audit or response.
+      if (reader) void reader.cancel().catch(() => {});
+      await audit.finish(status);
     }
-  } catch (_) {
-    stoppedBy = Date.now() > deadline ? "timeout" : "idle";   // 超时或客户端提前断开
+    if (!client.aborted && !res.destroyed) {
+      const note = status === 'timeout' ? '回答达到总时限，先显示到这里。' :
+        status === 'idle' ? '上游长时间未发送数据，已停止。' :
+        status === 'network' ? '与上游的连接中断。' : !gotAny ? '上游未返回内容，请重试。' : '';
+      if (note) res.write('\n\ndata: ' + JSON.stringify({ choices: [{ delta: { content: '\n\n（' + note + '）' } }] }) + '\n\n');
+      res.end();
+    }
+    return { ok: true };
   }
-  clearInterval(ping);
-
-  if (stoppedBy === "timeout" || (stoppedBy === "idle" && gotAny)) {
-    say("\n\n（这次回答拖到 55 秒上限，先显示到这里。回一句「继续」我就接着往下写。）");
-  } else if (!gotAny) {
-    say("（上游 20 秒没吐任何内容。多半是模型名不对或该模型临时拥堵——到右上角 ⚙ 设置换一个模型再试。若反复如此，把设置里的“接口地址”清空，用默认的 Google 官方地址。）");
-  }
-  res.end();
-  return { ok: true };
+  return { ok: false, err: '请求已取消或超时' };
 }
 
-async function listModels(API_KEY, BASE_URL) {
+async function readErrorPrefix(reader) {
+  const chunks = [];
+  let size = 0;
+  while (size < 4096) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    const bytes = Buffer.from(chunk.value.subarray(0, 4096 - size));
+    chunks.push(bytes); size += bytes.length;
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function listModels(API_KEY, BASE_URL, client) {
   try {
     const r = await aiFetch(`${BASE_URL}/models`, {
       headers: { "Authorization": `Bearer ${API_KEY}` },
-      signal: AbortSignal.timeout(8000)
+      signal: AbortSignal.any([client, AbortSignal.timeout(8000)])
     });
     if (!r.ok) return [];
     const j = await r.json();
@@ -283,8 +312,8 @@ async function listModels(API_KEY, BASE_URL) {
   }
 }
 
-async function discoverFlashModel(API_KEY, BASE_URL) {
-  const ids = await listModels(API_KEY, BASE_URL);
+async function discoverFlashModel(API_KEY, BASE_URL, client) {
+  const ids = await listModels(API_KEY, BASE_URL, client);
   const good = ids
     .filter(id => /flash/i.test(id) && !BAD_WORDS.test(id))
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));

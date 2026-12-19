@@ -216,6 +216,7 @@
   </aside>
 
   <section id="main">
+    <div class="vbar"><button id="vibe-toggle" aria-pressed="false">编程画布</button><button id="vibe-audit">用量与费用</button><small id="vibe-note" role="status"></small></div>
     <div id="chat-scroll">
       <div id="chat-inner">
         <div id="welcome">
@@ -246,7 +247,14 @@
       </div>
     </form>
   </section>
+  <section id="vibe-pane" hidden aria-label="编程画布">
+    <div class="vbar"><strong>index.html</strong><select id="v-rev" aria-label="选择历史版本"></select><button id="v-edit">源码</button><button id="v-run">运行预览</button><button id="v-import">导入</button><button id="v-save">下载</button><input id="v-file" hidden type="file" accept=".html,.htm"></div>
+    <textarea id="v-code" aria-label="HTML 源码" spellcheck="false" placeholder="在对话框描述想做的作品，或导入 QWWQ Link 编辑的 HTML。"></textarea>
+    <div id="v-frame" hidden></div><small>仅在浏览器隔离预览。发送需求时会将当前源码交给所选模型。手改请下载留存。</small>
+  </section>
 </main>
+<dialog id="v-bill"><div class="vbar"><strong>聊天 API · 用量审计</strong><select id="v-scope" aria-label="查看范围"><option value="mine">我的</option><option hidden value="all">全站</option></select><button id="v-close">关闭</button></div><p id="v-total" role="status"></p><div id="v-rows"></div><button id="v-more" hidden>加载更早记录</button></dialog>
+<link rel="stylesheet" href="assets/vibe.css"><script src="assets/vibe.js"></script>
 
 <div id="login" class="modal" hidden>
   <form class="card" id="login-form">
@@ -488,8 +496,10 @@
     return turn;
   }
 
+  var studio = createVibe({ token: getToken, ensure: ensureThread, ready: function () { return !busy && me && token === getToken(); }, toast: toast });
   function renderMessages() {
     var t = currentThread();
+    studio.sync(t);
     listEl.textContent = "";
     var count = t ? t.messages.length : 0;
     welcome.hidden = count > 0;
@@ -523,6 +533,7 @@
     if (!text || busy) return;
     if (!token) { showLogin("先登录才能对话"); return; }
     if (!choices.has(modelEl.value)) { toast("请先选择模型"); return; }
+    if (!studio.allow()) return;
     var t = ensureThread();
     if (!t.messages.length) { t.title = titleFrom(text); }
     t.at = Date.now();
@@ -564,7 +575,7 @@
     var answer = "";
     ctrl = new AbortController();
     var choice = choices.get(modelEl.value);
-    var body = JSON.stringify({ messages: historyOf(t), source: choice.source, model: choice.model });
+    var body = JSON.stringify({ messages: studio.messages(historyOf(t)), source: choice.source, model: choice.model });
 
     fetch("/api/chat?shared=1", {
       method: "POST",
@@ -640,7 +651,7 @@
   function regenerate() {
     if (busy || !token || !choices.has(modelEl.value)) { if (!busy) toast("请先选择模型"); return; }
     var t = currentThread();
-    if (!t || !t.messages.length) return;
+    if (!t || !t.messages.length || !studio.allow()) return;
     while (t.messages.length && t.messages[t.messages.length - 1].role === "assistant") t.messages.pop();
     if (!t.messages.length) return;
     saveThreads();
@@ -717,17 +728,22 @@
   };
 
   /* ---------- 会话身份 ---------- */
+  var sessionRun = 0;
   function loadSession() {
-    token = getToken();
+    var run = ++sessionRun, auth = getToken();
+    studio.reset();
+    me = null;
+    token = auth;
     setBusy(busy);
-    if (!token) {
+    if (!auth) {
       $("#who").textContent = "未登录";
       showLogin("");
       return Promise.resolve();
     }
-    return fetch("/api/mb/session", { headers: { Authorization: "Bearer " + token }, cache: "no-store" })
+    return fetch("/api/mb/session", { headers: { Authorization: "Bearer " + auth }, cache: "no-store", redirect: "error" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
+        if (run !== sessionRun || getToken() !== auth) return;
         if (!data || !data.user) throw new Error("会话无效");
         me = data;
         $("#who").textContent = data.user + (data.admin ? " · 管理员" : "");
@@ -735,6 +751,7 @@
         loadModels();
       })
       .catch(function () {
+        if (run !== sessionRun || getToken() !== auth) return;
         token = "";
         try { localStorage.removeItem("mb_token"); } catch (e) {}
         $("#who").textContent = "未登录";
