@@ -768,6 +768,8 @@ async function handleGet(req, res, url, route) {
       "mb_game_scores",
       `game=eq.${encodeURIComponent(game)}&select=name,display,score,age,judge,talents,created_at&order=score.desc,created_at.asc&limit=${limit}`
     );
+    res.setHeader('Cache-Control', 'private, no-store');
+    for (const row of rows) row.display = row.name;
     const me = id ? rows.find(r => r.name === id.name) : null;
     return json(res, { list: rows, mine: me || null, me: id ? id.name : "" });
   }
@@ -1089,7 +1091,7 @@ async function handlePost(req, res, url, route) {
     if (!Number.isFinite(age) || age < 0 || age > 100000) return fail(res, 400, "享年不合法");
     const judge = text(input, "judge").slice(0, 20);
     const talents = Array.isArray(input.talents) ? input.talents.slice(0, 10).map(v => String(v).slice(0, 60)) : [];
-    const display = (id.realName || id.name).slice(0, 40);
+    const display = id.name.slice(0, 40);
 
     const old = await select("mb_game_scores", `game=eq.${encodeURIComponent(game)}&name=eq.${encodeURIComponent(id.name)}&select=id,score&limit=1`);
     const prev = old?.[0];

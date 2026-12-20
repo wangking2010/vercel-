@@ -39,7 +39,14 @@ export async function take(user,kind){
     const n=old??prior;
     return limit!==null && n>=limit?null:n+1;
   });
-  return {ok:used!==null,limit,left:limit===null?null:limit-used};
+  // Keep the original UTC bucket even if the request crosses reset time.
+  let released=false;
+  async function release(){
+    if(released || used===null || kind!=='image') return;
+    released=true;
+    await change(key,n=>Number.isSafeInteger(n) && n>0?n-1:null);
+  }
+  return {ok:used!==null,limit,left:limit===null?null:limit-used,release};
 }
 export async function heartbeat(user){
   const at=Date.now();

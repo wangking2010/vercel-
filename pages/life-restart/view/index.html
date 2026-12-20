@@ -5,9 +5,8 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>人生重开模拟器 · 椋羽小站</title>
-    <!-- 站内依赖：主题 + 登录态（相对 ../../ 回到小站根） -->
-    <link rel="stylesheet" href="../../assets/theme.css">
-    <script src="../../assets/mb-auth.js"></script>
+    <link rel="stylesheet" href="/assets/theme.css">
+    <script src="/assets/mb-auth.js?v=20261220r1"></script>
     <link rel="stylesheet" href="style.css">
     <script src="vendor/jquery.min.js"></script>
     <script src="vendor/axios.min.js"></script>
@@ -46,13 +45,15 @@
       .lr-submit button:disabled{opacity:.5;cursor:not-allowed}
       .lr-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:10000;
         background:rgba(0,0,0,.82);color:#fff;padding:10px 20px;border-radius:10px;font-size:14px;display:none;font-family:var(--font-ui)}
+      @media(max-width:560px){.lr-topbar{gap:6px;padding:0 8px}.lr-topbar a:nth-child(2){display:none}.lr-topbar button{padding:6px 9px;white-space:nowrap}.lr-topbar .who{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.lr-rank{padding:18px 10px}.lr-rank td,.lr-rank th{padding:8px 4px;overflow-wrap:anywhere}}
     </style>
 </head>
 <body style="margin: 0; height: 100%">
 
   <div class="lr-topbar">
-    <a href="../../games.html">← 返回小游戏</a>
-    <a href="../../index.html">椋羽小站</a>
+    <a href="/games.html">← 返回小游戏</a>
+    <a href="/index.html">椋羽小站</a>
+    <button id="lrShowRank">排行榜</button>
     <span class="sp"></span>
     <span class="who" id="lrWho">未登录</span>
     <button id="lrLoginBtn">登录</button>
@@ -62,12 +63,12 @@
     <button class="close" id="lrRankClose">×</button>
     <div class="lr-rank-inner">
       <h2>人生重开 · 排行榜</h2>
-      <div class="sub">按总评分数排名 · 每个账号仅保留最高分 · 登录后成绩自动绑定账号</div>
-      <div id="lrRankBody"><div class="empty">加载中…</div></div>
+      <div class="sub">每个账号仅保留最高分。完成「人生总结」后，在这里手动上传成绩。榜单公开显示账号名。</div>
       <div class="lr-submit" id="lrSubmitBox" style="display:none">
-        <div class="hint" id="lrSubmitHint">玩完一局后点「人生总结」，本局成绩会自动上传。</div>
+        <div class="hint" id="lrSubmitHint"></div>
         <button id="lrSubmitBtn">上传本局成绩</button>
       </div>
+      <div id="lrRankBody"><div class="empty">加载中…</div></div>
     </div>
   </div>
 
@@ -146,7 +147,11 @@
       async function loadRank() {
         const body = document.getElementById("lrRankBody");
         try {
-          const data = await MB.api("/game-scores?game=life-restart&limit=50");
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          const data = await MB.api("/game-scores?game=life-restart&limit=50", {cache:"no-store", signal:controller.signal})
+            .catch(e => { if (controller.signal.aborted) throw new Error("请求超时，请重新打开排行榜"); throw e; })
+            .finally(() => clearTimeout(timer));
           const list = data.list || [];
           if (!list.length) {
             body.innerHTML = '<div class="empty">还没有人上榜，快来当第一名吧～</div>';
@@ -176,10 +181,11 @@
         await loadRank();
       };
 
+      document.getElementById("lrShowRank").onclick = window.LR_openRank;
       document.getElementById("lrRankClose").onclick = () => rankEl.classList.remove("open");
       document.getElementById("lrLoginBtn").onclick = () => {
         if (currentUser) MB.logout();
-        else location.href = "../../welcome.html";
+        else location.href = "/welcome.html";
       };
       document.getElementById("lrSubmitBtn").onclick = async function () {
         if (!currentUser) { toast("请先登录再上传成绩"); return; }

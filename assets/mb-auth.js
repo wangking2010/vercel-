@@ -85,7 +85,7 @@
     if (t) api("/logout", { method: "POST" }).catch(() => {});
     localStorage.removeItem("mb_token");
     localStorage.removeItem("mb_user");
-    location.href = "welcome.html";
+    location.href = "/welcome.html";
   }
 
   /** 校验登录态，无效则回引导页；有效则把会话挂到 window.MB_USER */
@@ -114,7 +114,7 @@
       }
       localStorage.removeItem("mb_token");
       localStorage.removeItem("mb_user");
-      location.replace("welcome.html");
+      location.replace("/welcome.html");
       return null;
     }
   }

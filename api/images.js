@@ -178,7 +178,7 @@ async function listModels(config) {
   let models = [];
   try {
     const headers = config.free ? {} : { Authorization: `Bearer ${config.key}` };
-    const response = await fetch(config.modelsUrl, { headers, signal: AbortSignal.timeout(8000), redirect: 'error' });
+    const response = await fetch(config.modelsUrl, { headers, signal: AbortSignal.timeout(4000), redirect: 'error' });
     if (response.ok) {
       const raw = await response.text();
       const data = JSON.parse(raw);
@@ -196,12 +196,11 @@ async function listModels(config) {
 }
 
 /* ---------- 免密钥通道 ---------- */
-async function generateFree(config, prompt, size, model) {
+async function generateFree(config, prompt, size, model, signal) {
   const dims = size === 'auto' ? [1024, 1024] : size.split('x').map(Number);
   const seed = Math.floor(Math.random() * 1e9);
   const query = `width=${dims[0]}&height=${dims[1]}&seed=${seed}&nologo=true&model=${encodeURIComponent(model || 'flux')}`;
   const url = `${config.base}/prompt/${encodeURIComponent(prompt)}?${query}`;
-  const signal = AbortSignal.timeout(48_000);
   try {
     const response = await fetch(url, { signal, redirect: 'follow' });
     if (!response.ok) {
@@ -220,7 +219,7 @@ async function generateFree(config, prompt, size, model) {
 }
 
 /* ---------- 付费通道 ---------- */
-async function generate(config, prompt, size, reference, model) {
+async function generate(config, prompt, size, reference, model, signal) {
   const headers = { Authorization: `Bearer ${config.key}` };
   let body;
   if (reference) {
@@ -235,7 +234,6 @@ async function generate(config, prompt, size, reference, model) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ model, prompt, size, n: 1 });
   }
-  const signal = AbortSignal.timeout(48_000);
   try {
     const response = await fetch(`${config.imagesUrl}/${reference ? 'edits' : 'generations'}`, { method: 'POST', headers, body, signal, redirect: 'error' });
     if (!response.ok) {
@@ -245,9 +243,17 @@ async function generate(config, prompt, size, reference, model) {
       if ([400, 404, 422].includes(response.status)) throw problem(422, '生图服务拒绝了本次输入，请换提示词或换一个模型');
       throw problem(502, '生图服务暂时不可用');
     }
-    const data = JSON.parse((await readLimited(response, 6 * 1024 * 1024)).toString('utf8'));
-    const image = (data.data || data.images)?.[0];
-    if (image?.b64_json) return fromBase64(image.b64_json, OUT_MAX, 502);
+    const raw = await readLimited(response, 6 * 1024 * 1024);
+    if (imageType(raw)) {
+      if (raw.length > OUT_MAX) throw problem(502,'生成图片超过 4 MiB，请选择较小尺寸');
+      return raw;
+    }
+    let data;
+    try { data = JSON.parse(raw.toString('utf8')); }
+    catch { throw problem(502,'上游没有返回有效图片或 JSON，请稍后再试'); }
+    const image = data?.data?.[0] ?? data?.images?.[0] ?? data;
+    const encoded = typeof image === 'string' ? image : image?.b64_json ?? image?.base64 ?? (image?.url?.startsWith?.('data:image/') ? image.url : null);
+    if (typeof encoded === 'string') return fromBase64(encoded.replace(/^data:image\/(?:png|jpeg|webp);base64,/i,'').replace(/\s/g,''), OUT_MAX, 502);
     if (typeof image?.url === 'string') {
       const href = checkDownloadUrl(image.url, config.downloadHosts);
       const download = await fetch(href, { signal, redirect: 'follow' });
@@ -271,6 +277,7 @@ async function generate(config, prompt, size, reference, model) {
 
 
 export default async function handler(req, res) {
+  const started = Date.now(), deadline = started + 53000;
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
@@ -367,7 +374,9 @@ export default async function handler(req, res) {
     }
 
     const requested = safeModel(input.model);
-    const available = await listModels(config);
+    // Automatic mode uses the configured default without waiting for model discovery.
+    const available = requested ? await listModels(config) : [];
+    if (requested && !available.includes(requested)) return fail(res,422,'所选模型不在当前列表，请刷新列表或选择自动模式，未扣次数');
     const model = requested && available.includes(requested)
       ? requested
       : reference
@@ -380,15 +389,28 @@ export default async function handler(req, res) {
       archive = await artworkWriter(input.relicId,user);
       if (!archive) return fail(res,403,'仅档案作者或管理员可公开配图；旧档案请由管理员补图。');
     }
-    const quota = await take(user,'image');
+    let quota;
+    try { quota = await take(user,'image'); }
+    catch { return fail(res,503,'暂时无法核对生图额度，未请求上游，请稍后再试'); }
     if (!quota.ok) return fail(res, 429, `今日生图已达 ${quota.limit} 次（北京时间 08:00 重置）`);
 
-    const bytes = config.free
-      ? await generateFree(config, prompt, size, model)
-      : await generate(config, prompt, size, reference, model);
-
-    const mime = imageType(bytes);
-    if (!mime) return fail(res, 502, '生图服务返回的不是支持的图片');
+    let bytes, mime;
+    try {
+      const budget = Math.min(48000, deadline - Date.now());
+      if (budget < 5000) throw problem(504,'站点准备耗时过长，未请求上游');
+      const signal = AbortSignal.timeout(budget);
+      bytes = config.free
+        ? await generateFree(config, prompt, size, model, signal)
+        : await generate(config, prompt, size, reference, model, signal);
+      mime = imageType(bytes);
+      if (!mime) throw problem(502, '生图服务返回的不是支持的图片');
+    } catch (error) {
+      let note = '站内次数已退回';
+      try { await quota.release(); } catch { note = '站内次数退回未确认'; }
+      const status = error.display ? error.status : 502;
+      console.warn('image-generation', {status, channel:config.source, edit:!!reference, elapsedMs:Date.now()-started});
+      return fail(res,status,`${error.display ? error.message : '生图请求异常'}；${note}`);
+    }
 
     // 只有明确指定公开档案才归档；写入失败时仍将原图返回给作者。
     if (archive) {

@@ -317,6 +317,16 @@ check("绑定后站长拥有管理和高级权限", response.statusCode === 200 
 check("旧管理员的列表角色同步降为普通用户", response.payload().users.some(u => u.name === 'admin' && !u.admin && !u.advanced));
 response = await call('GET', '/api/admin/status', {headers:adminAuth});
 check('旧管理员的现有登录也不再有后台权限', response.statusCode === 403);
+const submitScore = (score,headers=auth) => call('POST','/api/game-scores',{headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({game:'life-restart',score,age:80,judge:'测试'})});
+const ranks = async () => (await call('GET','/api/game-scores?game=life-restart&limit=50',{headers:auth})).payload();
+check('模拟器空榜',(await ranks()).list?.length===0);
+check('模拟器游客不能提交',(await submitScore(100,{})).statusCode===401);
+check('模拟器首次上传',(await submitScore(100)).payload().rank===1);
+check('模拟器低分不覆盖',(await submitScore(90)).payload().best===100);
+check('模拟器第二人上榜',(await submitScore(110,adminAuth)).payload().rank===1);
+check('模拟器刷新最高分',(await submitScore(120)).payload().updated===true);
+const board=await ranks();
+check('模拟器排序与本人高亮',board.list?.length===2 && board.list[0].score===120 && board.mine.name===board.me && board.list[1].score===110);
 const manageMember = (body,headers=auth) => call('POST','/api/admin/member',{headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
 const testLimits={action:'limits',name:'admin',space:8,chat:0,image:0};
 check('非站长不可配置额度',(await manageMember(testLimits,adminAuth)).statusCode===403);

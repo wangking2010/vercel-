@@ -118,6 +118,16 @@
   /* ---------------- 样式（跟随站点主题变量） ---------------- */
   var CSS = [
     "#kg-btn{position:fixed;left:22px;bottom:448px;width:46px;height:46px;border-radius:50%;border:none;cursor:pointer;z-index:9998;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;background:var(--glass-strong,rgba(255,255,255,.95));color:var(--ink,#2c2a25);box-shadow:var(--shadow,0 6px 20px rgba(30,40,60,.18));transition:transform .15s}",
+    `#kg-dismiss{display:none}
+    .kg-compact #kg-controls,.kg-compact #kg-btn,.kg-compact #kg-menu,
+    .kg-compact:not(.kg-open) #kg-chat,.kg-compact:not(.kg-open) .kg-widget{display:none!important}
+    .kg-compact .kg-widget{pointer-events:none!important;left:4px!important;bottom:min(51dvh,350px)!important;transform-origin:left bottom!important;scale:.22!important}
+    .kg-compact .kg-widget *{pointer-events:none!important}
+    .kg-compact #kg-chat{box-sizing:border-box;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 16px));max-height:46vh;max-height:min(46dvh,320px)}
+    .kg-compact #kg-dismiss{display:block;min-height:36px;padding:0 10px;color:inherit;border:1px solid currentColor;border-radius:12px;background:none}
+    .kg-compact #kg-input{min-width:0;font-size:16px}.kg-compact #kg-body{min-height:0;padding:5px 10px}
+    .kg-compact #kg-head{padding:5px 10px;flex-shrink:0}
+    @media(max-height:520px){.kg-compact .kg-widget,.kg-compact #kg-foot{display:none!important}.kg-compact #kg-chat{max-height:80vh;max-height:80dvh}}`,
     "#kg-btn:hover{transform:scale(1.08)}",
     "#kg-controls{position:fixed;z-index:10000;display:flex;align-items:center;gap:4px;color:#f7f5ff}",
     "#kg-options{display:flex;gap:4px;padding:3px;border-radius:10px;background:rgba(24,23,36,.88)}#kg-options[hidden]{display:none}",
@@ -190,6 +200,12 @@
     document.body.appendChild(btn);
     document.body.appendChild(menu);
     document.body.appendChild(chat);
+    const close = document.createElement('button');
+    close.id = 'kg-dismiss';
+    close.type = 'button';
+    close.textContent = '关闭';
+    close.onclick = () => showMobile(false);
+    chat.querySelector('#kg-head').appendChild(close);
     return { btn: btn, menu: menu };
   }
 
@@ -223,6 +239,9 @@
       posOf: function (i) { return (i - start + CHARACTERS.length) % CHARACTERS.length; }
     });
 
+    for (const el of document.body.children) {
+      if (!previous.includes(el)) el.classList.add('kg-widget');
+    }
     initPlacement(dom, Array.from(document.body.children).find(function (el) {
       return previous.indexOf(el) < 0 && el.firstElementChild && el.firstElementChild.tagName === "CANVAS";
     }));
@@ -660,6 +679,32 @@
     if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 2500 });
     else setTimeout(start, 600);
   }
-  if (document.readyState === 'complete') schedule();
-  else window.addEventListener('load', schedule, { once: true });
+  // Keep the login page free of overlays. On phones the only entry is in normal page flow.
+  const compact = window.matchMedia('(max-width: 800px), (max-height: 520px), (pointer: coarse)');
+  const picker = document.currentScript?.hasAttribute('data-mobile-picker');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.id = 'kg-mobile';
+  toggle.style.cssText = 'min-height:44px;margin:12px auto;padding:8px 18px;border-radius:22px;cursor:pointer';
+  if (picker) document.querySelector('main')?.appendChild(toggle);
+  let requested = false;
+  function requestWidget(manual) {
+    if (requested) return;
+    requested = true;
+    if (manual) start();
+    else if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, {once:true});
+  }
+  function showMobile(open) {
+    document.documentElement.classList.toggle('kg-compact', compact.matches);
+    document.documentElement.classList.toggle('kg-open', open);
+    toggle.style.display = compact.matches ? 'block' : 'none';
+    toggle.textContent = open ? '关闭看板娘' : '打开看板娘';
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open || !compact.matches) requestWidget(open);
+  }
+  toggle.onclick = () => showMobile(!document.documentElement.classList.contains('kg-open'));
+  if (compact.addEventListener) compact.addEventListener('change', () => showMobile(false));
+  else compact.addListener(() => showMobile(false));
+  showMobile(false);
 })();

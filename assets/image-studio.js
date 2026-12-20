@@ -66,7 +66,7 @@
       } catch (_) { /* 非 JSON 错误 */ }
       if (response.status === 401) throw new Error("登录已失效，请重新登录。");
       if (response.status === 429) throw new Error(detail || "请求过于频繁，请稍后再试。");
-      if (response.status === 504) throw new Error("生成服务响应超时，请稍后重试。");
+      if (response.status === 504) throw new Error(detail || "站点响应超时，结果和次数未确认，请勿连续提交。");
       throw new Error(detail || "图片服务请求失败（" + response.status + "）。");
     }
     return response;
@@ -75,7 +75,8 @@
   async function loadConfig() {
     const data = await (await call("")).json();
     canGenerate = data.canGenerate === true;
-    dailyLimit = Number(data.dailyLimit) || 5;
+    dailyLimit = Number(data.dailyLimit ?? 5);
+    if (dailyLimit === 0) canGenerate = false;
     const badge = data.free
       ? "免密钥通道 · 每日 " + dailyLimit + " 次"
       : data.configured
@@ -259,6 +260,7 @@
     updateControls();
     status("form-status", "正在生成，通常需要 10–30 秒…");
     try {
+      if (reference?.blob?.size > MAX_REFERENCE) throw new Error("当前作品超过 2 MiB，请先压缩后再作为参考图上传。未扣次数。");
       if (reference && reference.blob) payload.reference = await readBase64(reference.blob);
       const response = await call("", { method: "POST", body: payload });
       const blob = await response.blob();

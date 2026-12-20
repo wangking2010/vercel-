@@ -161,6 +161,11 @@ test('免密钥通道可用、密钥永不回传、只有管理员能改密钥',
       upstream.push(path);
       assert.equal(opts.headers.Authorization, 'Bearer sk-live');
       if (path.endsWith('/models')) return json({ data: [{ id: 'img-a' }, { id: 'img-b' }] });
+      const prompt = typeof opts.body === 'string' && JSON.parse(opts.body).prompt;
+      if (prompt === 'busy') return new Response(null,{status:429});
+      if (prompt === 'invalid') return new Response('<html>error</html>');
+      if (prompt === 'binary') return new Response(png);
+      if (prompt === 'inline') return json({images:['data:image/png;base64,'+png.toString('base64')]});
       return json({ data: [{ b64_json: png.toString('base64') }] });
     }
     assert.fail(`unexpected ${u.origin}${path}`);
@@ -197,6 +202,17 @@ test('免密钥通道可用、密钥永不回传、只有管理员能改密钥',
   assert.equal((await call('POST', token('b'), { action: 'key', key: 'sk-live' })).statusCode, 200);
   assert.equal((await call('POST', token('a'), { action: 'key', key: 'sk-live', base: 'https://image.test' })).statusCode, 200);
 
+  for (const [prompt, code] of [['busy',429],['invalid',502]]) {
+    const failed = await call('POST',token('c'),{prompt});
+    assert.equal(failed.statusCode,code);
+    assert.match(JSON.parse(failed.data).error,/站内次数已退回/);
+  }
+  for (const [prompt,left] of [['binary','4'],['inline','3']]) {
+    const result = await call('POST',token('c'),{prompt});
+    assert.equal(result.statusCode,200);
+    assert.equal(result.headers['x-quota-left'],left);
+    assert.deepEqual(result.data,png);
+  }
   // 配置后走付费通道，且模型可选
   const paid = await call('POST', token('c'), { prompt: '图', model: 'img-b' });
   assert.equal(paid.statusCode, 200);
