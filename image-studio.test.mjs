@@ -34,10 +34,25 @@ test('图片保存用字符串账号，签名与确认沿用同一会话', async
   assert.equal(calls.length, 0);
 });
 
+test('澪手账：贴纸不占独立公式的位置，长公式按整行缩放', async () => {
+  const { stickerPlan, noteRuns, composeRows } = await import('./assets/character-notes.js');
+  const reply = '斜率变化\n\n$$\\frac{a}{b}$$\n\n重点：链式法则';
+  const plan = stickerPlan('观察曲线', reply, 'margin');
+  assert.ok(plan.some(block => block.side === 'left'));
+  assert.ok(plan.some(block => block.side === 'right'));
+  assert.equal(plan.find(block => block.section.startsWith('$$')).side, '');
+  const runs = noteRuns('分式 $a/b$\n\\[c=d\\]');
+  assert.deepEqual(runs.filter(run => run.tex).map(run => [run.tex, run.display]), [['a/b', false], ['c=d', true]]);
+  const [row] = composeRows([{ image: {}, display: true, w: 200, h: 60, depth: 20 }], 100, s => s.length);
+  assert.equal(row.width, 100);
+  assert.equal(row.display, true);
+});
+
 test('澪手账：纯贴图不请求生图；插画先于文字且失败不归档', async () => {
   const script = await readFile(new URL('./assets/character-notes.js', import.meta.url), 'utf8');
   const run = async (mode, failArt = false) => {
     const calls = [], form = {}, nodes = new Map();
+    let replyMessages;
     const get = id => {
       if (!nodes.has(id)) nodes.set(id, { value: '', dataset: {}, replaceChildren() {} });
       return nodes.get(id);
@@ -47,12 +62,13 @@ test('澪手账：纯贴图不请求生图；插画先于文字且失败不归�
     get('file').files = [];
     const start = script.indexOf('  $("form").onsubmit =');
     const end = script.indexOf('\n  (async () => {', start);
-    const { stickerMood, noteSections, isIllustrated, illustrationPrompt } = await import('./assets/character-notes.js');
+    const { stickerPlan, isIllustrated, illustrationPrompt, mioReplyPrompt } = await import('./assets/character-notes.js');
     const context = vm.createContext({
       $: id => id === 'form' ? form : get(id), busy: false, saving: false, folder: '/users/test/角色笔记',
       current: null, previewUrl: '', structuredClone, prefs: { mode, reply: true, style: 'sea', layout: 'margin', prompts: { sea: '' } },
       saveCurrentControls() {}, textChoices: new Map(), say: (_, value) => calls.push(value), guard() {},
-      readAnswer: async () => '重点：留白', illustrationPrompt, stickerMood, noteSections, isIllustrated,
+      readAnswer: async () => '澪的琥珀色眼睛在那一笔上停了停。她把便签往旁边推了半寸。\n\n重点：留白', illustrationPrompt, stickerPlan, isIllustrated, mioReplyPrompt,
+      showNoteAnswer: async (target, value) => { target.textContent = value; },
       COVER: 'assets/mio-cover.jpg', ASSETS: 'assets/mio-scrapbook/', Blob, URL, Image: class {},
       crypto: { randomUUID: () => '12345678-1234-1234-1234-123456789012' },
       bitmap: async () => ({ close() {} }), fileData: async () => 'data:image/jpeg;base64,Zm9v',
@@ -60,14 +76,18 @@ test('澪手账：纯贴图不请求生图；插画先于文字且失败不归�
       site: async (path, options) => {
         calls.push(`${options?.method || 'GET'} ${path}`);
         if (options?.method === 'POST' && path === '/api/images') {
-          assert.equal(JSON.parse(options.body).size, '1536x1024');
+          const body = JSON.parse(options.body);
+          assert.equal(body.size, '1024x1536');
+          assert.match(body.prompt, /页顶、页腰、页尾/);
           if (failArt) throw new Error('测试：底图失败');
         }
+        if (path === '/api/chat') replyMessages = JSON.parse(options.body).messages;
         return { json: async () => ({ canGenerate: true, free: false }), blob: async () => new Blob(['illustration']) };
       },
-      renderNote: async ({ art, paper, stickers }) => {
+      renderNote: async ({ art, paper, stickers, reply }) => {
         assert.equal(Boolean(art), mode === 'illustrated');
         assert.ok(paper && stickers.get('ponder') && stickers.get('memo'));
+        assert.match(reply, /^澪的琥珀色眼睛[^\n]+\n\n重点/);
         calls.push('render'); return new Blob(['jpg'], { type: 'image/jpeg' });
       },
       archive: async item => { assert.match(item.path, /^\/users\/test\/角色笔记\//); calls.push('archive'); }
@@ -75,6 +95,13 @@ test('澪手账：纯贴图不请求生图；插画先于文字且失败不归�
     vm.runInContext(script.slice(start, end), context);
     await form.onsubmit({ preventDefault() {} });
     if (context.previewUrl) URL.revokeObjectURL(context.previewUrl);
+    if (!failArt) {
+      assert.equal(replyMessages[0].role, 'system');
+      assert.match(replyMessages[0].content, /第三人称小场景[\s\S]+约240至360字[\s\S]+连贯的动作链[\s\S]+俏皮灵动[\s\S]+身体性和重量感[\s\S]+重心[\s\S]+脚尖勾住椅子横档[\s\S]+不写性暗示[\s\S]+空一行/);
+      assert.doesNotMatch(replyMessages[0].content, /60至110字|两到三句/);
+      assert.equal(replyMessages[1].content, '先停下来思考');
+      assert.match(get('answer').textContent, /^澪的琥珀色眼睛/);
+    }
     return calls.filter(x => /^(GET |POST |render$|archive$|没有生成)/.test(x));
   };
   assert.deepEqual(await run('stickers'), ['POST /api/chat', 'render', 'archive']);

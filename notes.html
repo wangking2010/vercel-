@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>澪的角色笔记 · 椋羽</title>
-<link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="assets/character-notes.css?v=mio-4">
+<link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="assets/character-notes.css?v=mio-5">
 <script src="assets/mb-auth.js"></script><script src="assets/guard.js"></script>
 </head>
 <body>
@@ -21,7 +21,8 @@
         <label for="note-mode">成稿形式</label><select id="note-mode"><option value="stickers">纯贴图 · 不调用生图</option><option value="illustrated">插画底图 · 先画后排字</option></select>
         <p class="mio-muted" id="note-art-info">复用无字底纸和 11 张澪的贴纸，按内容穿插在标题、段落和重点旁。</p>
         <div id="note-art-model-wrap" hidden><label for="note-art-model">生图模型 · <a href="image.html">图片工作室</a></label><select id="note-art-model"><option value="">自动（图片工作室默认）</option></select><p class="mio-muted" id="note-art-model-status" role="status"></p></div>
-        <label class="mio-check"><input type="checkbox" id="note-reply" checked> 同时生成澪的文字回答</label>
+        <label class="mio-check"><input type="checkbox" id="note-reply" checked> 生成澪的开场小记与回答</label>
+        <p class="mio-muted">先写一段澪俏皮的神态和有身体感的连贯动作，再由她接过这页笔记。</p>
         <label for="note-text-model">文字模型 · <a href="ai.html">小站 AI</a></label><select id="note-text-model"><option value="">跟随小站 AI（未选时使用默认文字通道）</option></select>
         <p class="mio-muted" id="note-text-model-status" role="status"></p>
         <div class="mio-actions"><button type="submit" id="note-make" disabled>生成并归档笔记</button><a href="image.html">打开图片工作室</a></div>
@@ -36,7 +37,7 @@
     <section class="mio-result" aria-label="笔记预览">
       <div class="mio-preview" id="note-preview"><img loading="lazy" decoding="async" srcset="assets/mio-cover-small.webp 640w, assets/mio-cover.webp 1024w" sizes="(max-width: 640px) 85vw, 480px" src="assets/mio-cover.jpg" alt="澪在海边露台迎风回望"><div><span>角色定稿 · 澪</span><p>生成的笔记会出现在这里。</p></div></div>
       <div class="mio-actions" id="note-output" hidden><a id="note-download" download>下载笔记图片</a><button id="note-retry" type="button" hidden>重试归档</button></div>
-      <section id="note-answer-wrap" class="mio-answer" hidden><h2>澪的回答</h2><p id="note-answer"></p></section>
+      <section id="note-answer-wrap" class="mio-answer" hidden><h2>澪的回答</h2><div id="note-answer"></div></section>
     </section>
   </div>
   <section class="mio-library" aria-label="我的笔记库">
@@ -50,6 +51,6 @@
   </section>
 </main>
 <script src="assets/theme.js"></script><script src="assets/nav.js"></script>
-<script type="module" src="assets/character-notes.js?v=mio-7"></script>
+<script type="module" src="assets/character-notes.js?v=mio-11"></script>
 </body>
 </html>
