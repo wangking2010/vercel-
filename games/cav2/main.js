@@ -75,6 +75,7 @@
         }
 
         var onStart = function () {
+            window.installCav2CopyMan(require);
             cc.view.resizeWithBrowserSize(true);
 
             if (!isWeChatGame) {
@@ -147,6 +148,8 @@
         else {
             jsList = [bundledScript];
         }
+
+        jsList.unshift('src/copy-man.js');
 
         // anysdk scripts
         if (cc.sys.isNative && cc.sys.isMobile) {
