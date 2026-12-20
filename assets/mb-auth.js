@@ -120,4 +120,17 @@
   }
 
   window.MB = { BASE, token, cachedUser, api, session, saveLogin, logout, requireAuth };
+  // Only report presence, not URLs, keystrokes or activity content.
+  if (typeof document !== 'undefined' && typeof document.hasFocus === 'function') {
+    let active = Date.now(), last = 0;
+    const beat = () => {
+      const now = Date.now();
+      if (!token() || document.hidden || !document.hasFocus() || now-active>90000 || now-last<25000) return;
+      last=now;
+      api('/presence',{method:'POST',json:{}}).catch(()=>{});
+    };
+    for (const event of ['pointerdown','keydown','scroll','focus']) window.addEventListener(event,()=>{active=Date.now();beat();},{passive:true,capture:true});
+    document.addEventListener('mb-session',beat);
+    setInterval(beat,30000);
+  }
 })();

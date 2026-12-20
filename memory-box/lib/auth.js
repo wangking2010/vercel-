@@ -205,7 +205,7 @@ export async function resolveGrant(token) {
   const row = rows?.[0];
   if (!row) return null;
   if (new Date(row.until).getTime() < Date.now()) return null;
-  if (row.admin || row.advanced) {
+  if (row.profile || row.admin || row.advanced) {
     if (!row.profile) return null;
     const users = await select('mb_users', `profile=eq.${encodeURIComponent(row.profile)}&select=name,admin,advanced,disabled`);
     if (!users?.[0] || users[0].disabled) return null;

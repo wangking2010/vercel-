@@ -133,6 +133,7 @@ export async function emailCodeLogin(email, code, ip, device) {
   }
   const result = await findOrCreateByEmail(email, device);
   if (result.error) return result;
+  if (result.user?.disabled) return { error: '账号已封禁，请联系站长' };
   const session = await issueSession(result.user, ip, device);
   await putCode(email, { hash: "", exp: 0, tries: MAX_TRIES, sent: rec.sent }); // 用后作废
   return { session, created: !!result.created };
@@ -193,6 +194,7 @@ export async function googleHandleCallback({ code, state, origin, ip }) {
   if (!emailValid(email) || info.email_verified === false) return { error: "未获取到已验证的 Google 邮箱" };
   const result = await findOrCreateByEmail(email, "Google");
   if (result.error) return result;
+  if (result.user?.disabled) return { error: '账号已封禁，请联系站长' };
   if (result.created && info.name) {
     await update("mb_users", `name=eq.${encodeURIComponent(result.user.name)}`, {
       real_name: String(info.name).slice(0, 20)

@@ -20,7 +20,7 @@ const IN_MAX = 2 * 1024 * 1024;
 const OUT_MAX = 4 * 1024 * 1024;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const SECRET_NAME = 'image';
-const DAILY_LIMIT = 5;
+import {take, limits, defaults} from '../memory-box/lib/member.js';
 const DEFAULT_BASE = 'https://api-slb.micuapi.ai';
 const FREE_BASE = 'https://image.pollinations.ai';
 const FALLBACK_MODELS = {
@@ -269,15 +269,6 @@ async function generate(config, prompt, size, reference, model) {
   }
 }
 
-/* ---------- 每日次数（记在 mb_prefs，不建表） ---------- */
-async function takeQuota(name) {
-  const today = new Date().toISOString().slice(0, 10);
-  const saved = await getPref(name, 'imgquota');
-  const used = saved && saved.day === today ? Number(saved.n) || 0 : 0;
-  if (used >= DAILY_LIMIT) return { ok: false, left: 0 };
-  await setPref(name, 'imgquota', { day: today, n: used + 1 });
-  return { ok: true, left: DAILY_LIMIT - used - 1 };
-}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -315,7 +306,7 @@ export default async function handler(req, res) {
         canGenerate: !!config,
         canStoreKey: canStoreSecrets(),
         builtinKeyMaterial: usingBuiltinMaterial(),
-        dailyLimit: DAILY_LIMIT
+        dailyLimit: (await limits(user.name)).image ?? defaults.image
       });
     }
 
@@ -389,8 +380,8 @@ export default async function handler(req, res) {
       archive = await artworkWriter(input.relicId,user);
       if (!archive) return fail(res,403,'仅档案作者或管理员可公开配图；旧档案请由管理员补图。');
     }
-    const quota = await takeQuota(user.name);
-    if (!quota.ok) return fail(res, 429, `今日生图已达 ${DAILY_LIMIT} 次（世界标准时间每日重置）`);
+    const quota = await take(user,'image');
+    if (!quota.ok) return fail(res, 429, `今日生图已达 ${quota.limit} 次（北京时间 08:00 重置）`);
 
     const bytes = config.free
       ? await generateFree(config, prompt, size, model)

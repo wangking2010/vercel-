@@ -12,6 +12,7 @@
 //   4. 响应头 X-Attempts 告诉前端「这次到底发了几次上游请求」
 
 import { randomUUID } from 'node:crypto';
+import { take } from '../memory-box/lib/member.js';
 import { meter, usagePage, usageStats, pricesPage, loadRules } from './_lib/usage.js';
 import { priceFor, fxRate } from './_lib/pricing.js';
 import { prepareAccess, aiFetch } from "./_lib/access.js";
@@ -130,6 +131,12 @@ export default async function handler(req, res) {
     if (lifecycle.signal.aborted || res.destroyed) return;
     const access = await prepareAccess(req, res, { chat: true, ...(shared ? { resolveShared: sharedModel } : {}) });
     if (!access || lifecycle.signal.aborted || res.destroyed) return;
+    if (access.user?.profile) {
+      try {
+        const quota = await take(access.user, 'chat');
+        if (!quota.ok) return res.status(429).json({error:`今日 AI 对话限额 ${quota.limit} 次已用完，北京时间 08:00 重置`});
+      } catch { return res.status(503).json({error:'暂时无法核对对话额度，请稍后重试'}); }
+    }
     await runChat(access, res, lifecycle.signal, shared);
   } finally {
     res.off?.('close', closed);

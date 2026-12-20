@@ -134,6 +134,15 @@ test('免密钥通道可用、密钥永不回传、只有管理员能改密钥',
       const row = secrets.get(eq('name'));
       return json(row ? [{ provider: row.provider, secret: row.secret, updated_at: null }] : []);
     }
+    if (path.endsWith('/mb_meta')) {
+      const body=opts.body && JSON.parse(opts.body), key=body?.k || eq('k');
+      if(opts.method==='POST'){prefs.set(key,body.v);return json([])}
+      if(opts.method==='PATCH'){
+        if(Number(eq('v'))!==prefs.get(key))return json([]);
+        prefs.set(key,body.v);return json([{k:key}]);
+      }
+      return json(prefs.has(key)?[{v:prefs.get(key)}]:[]);
+    }
     if (path.endsWith('/mb_prefs')) {
       if (opts.method === 'POST') {
         const row = JSON.parse(opts.body);
@@ -210,6 +219,7 @@ test('模型名做了白名单校验，非法值不会进上游请求', async t 
     if (u.pathname.endsWith('/mb_sessions')) return json([{ name: 'bob', token: eq('token') }]);
     if (u.pathname.endsWith('/mb_users')) return json([{ name: 'bob', profile: 'bob-prof', admin: false }]);
     if (u.pathname.endsWith('/mb_secrets')) return json([]);
+    if (u.pathname.endsWith('/mb_meta')) return json([]);
     if (u.pathname.endsWith('/mb_prefs')) {
       if (opts.method === 'POST') return new Response(null, { status: 204 });
       return json([]);
@@ -240,6 +250,7 @@ test('上游把图放在别的 CDN 域名也能取回，内网地址仍然被拦
       const row = secrets.get(eq('name'));
       return json(row ? [{ provider: row.provider, secret: row.secret, updated_at: null }] : []);
     }
+    if (u.pathname.endsWith('/mb_meta')) return json([]);
     if (u.pathname.endsWith('/mb_prefs')) {
       if (opts.method === 'POST') return new Response(null, { status: 204 });
       return json([]);

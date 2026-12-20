@@ -1,10 +1,16 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>站长中心 · QWWQ</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#203b37;font:16px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:5vh 5vw}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{letter-spacing:.12em;font-size:13px}h1{font-size:clamp(32px,6vw,50px);margin:32px 0 0}h2{font-size:19px;margin:0 0 12px}a{color:#176958;text-decoration:none}section,nav a{background:white;border:1px solid #dae5df;border-radius:16px;padding:22px}section{margin:18px 0}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}nav a{font-weight:650}nav a:hover{border-color:#176958}small{display:block;color:#607570;font-weight:400}button{background:#176958;color:white;border:0;border-radius:10px;padding:10px 18px;font:inherit;cursor:pointer}button:disabled{opacity:.6}input{accent-color:#176958;width:17px;height:17px;vertical-align:middle}.row{padding:10px 0}.person{border-top:1px solid #edf1ef}.person span{margin-right:auto}#state{white-space:pre-wrap;overflow-wrap:anywhere}#info{position:sticky;bottom:10px;background:#203b37;color:white;border-radius:12px;padding:12px}#info:empty{display:none}
+dialog{border:0;border-radius:18px;padding:24px;width:min(94vw,700px);max-height:90dvh;color:inherit}dialog::backdrop{background:#12292488}textarea,input:not([type=checkbox]){border:1px solid #c7d7d1;border-radius:9px;padding:10px;font:inherit;max-width:100%;width:100%;height:auto}#filter{width:200px}.fields,#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}#stats div{padding:12px;background:#edf6f0;border-radius:10px;overflow-wrap:anywhere}#del{background:#9e3434}#msg,#info{white-space:pre-line}#msg{color:#975121}details,form button{margin:16px 0}summary{cursor:pointer;color:#176958}#files{max-height:260px;overflow:auto;overflow-wrap:anywhere}.person button{font-size:14px;padding:8px 11px}.person[hidden]{display:none}#people{margin-top:18px}#sheet h2{margin:0}#close,.secondary{background:#e8f1ed;color:#176958}
 </style><main><header><b>QWWQ / SITE</b><a href="home.html">返回小站 ↗</a></header><h1>站长中心</h1><p id="state" role="status">正在核对站长身份…</p>
 <div id="panel" hidden><nav><a href="home.html">首页与留言 ↗<small>编辑首页、管理留言</small></a><a href="memory/">记忆宝 ↗<small>文件、公告与维护后台</small></a><a href="usage.html">用量与计价 ↗<small>全站用量、模型价格</small></a><a href="ai.html">AI 对话 ↗<small>管理共享模型</small></a><a href="image.html">图片工作室 ↗<small>管理生图配置</small></a><a href="users.html">用户目录 ↗<small>查看公开资料</small></a></nav>
 <section><h2>站点功能</h2><div class="row"><label><input id="registration" type="checkbox"> 开放注册</label><label><input id="media" type="checkbox"> 启用媒体功能</label><button id="save">保存设置</button></div></section>
-<section><h2 id="count">成员权限</h2><div id="people"></div></section></div><p id="info" role="status"></p></main>
+<section><div class="row"><h2 id="count">成员权限</h2><input type="search" id="filter" placeholder="搜索登录名" aria-label="搜索登录名"></div><small>高级用户可在记忆宝个人目录以外的公共区域读取、新建和复制文件；不能访问其他人的个人目录，也不是管理员。</small><div id="people"></div></section>
+<section><h2>记忆宝公告</h2><textarea id="notice" rows="6" disabled aria-label="公告正文"></textarea><div class="row"><small id="noticeState">支持 Markdown · 最多 16 KiB</small><button id="publish" disabled>发布公告</button></div></section>
+<dialog id="sheet"><div class="row"><h2 id="who"></h2><button id="close">关闭</button></div><p id="msg" role="status"></p><div id="details" hidden>
+<div id="stats"></div><p id="meter"></p><small>使用时长按有互动的前台页面估算，从本次更新开始记录。AI 历史统计按已有计量记录，含重试；费用只计已定价部分。</small>
+<h3>个人配额</h3><form id="quotas"><div class="fields"><label>空间 / MiB<input id="space" type="number" min="0" max="1000000"></label><label>生图 / 日<input id="image" type="number" min="0" max="1000000"></label><label>AI 对话 / 日<input id="chat" type="number" min="0" max="1000000"></label></div><small>留空沿用默认，0 禁用。每日北京时间 08:00 重置。提交到模型前扣次，失败也计次，内部重试不重复扣。缩小空间不会删除旧文件。</small><button>保存此人配额</button></form>
+<details><summary id="totalFiles"></summary><div id="files"></div></details><div class="row"><button id="ban"></button><button id="del">删除账号及个人目录</button></div><small>删除前请先封禁并备份文件。不会清除全部历史业务记录。</small></div></dialog></div><p id="info" role="status"></p></main>
 <script src="assets/mb-auth.js"></script><script>
 const $=id=>document.getElementById(id);
 async function load(){
@@ -17,12 +23,55 @@ async function load(){
  $('people').replaceChildren();
  for(const u of data.users){
   const row=document.createElement('div');row.className='row person';const n=document.createElement('b'),r=document.createElement('span');n.textContent=u.name;r.textContent=u.disabled?'已停用':u.owner?'站长':u.admin?'管理员':u.advanced?'高级用户':'普通用户';row.append(n,r);
-  if(!u.disabled&&!u.admin&&u.name!=='qwwq'){const b=document.createElement('button');b.textContent=u.advanced?'取消高级权限':'授予高级权限';b.onclick=()=>change(b,'role',{name:u.name,advanced:!u.advanced},'确认对 '+u.name+' '+b.textContent+'？');row.append(b)}$('people').append(row);
+  row.dataset.name=u.name;const manage=document.createElement('button');manage.textContent='用量与管理';manage.onclick=()=>inspect(u);row.append(manage);
+  if(!u.disabled&&!u.admin&&u.name!=='qwwq'&&u.name!=='admin'){const b=document.createElement('button');b.textContent=u.advanced?'取消高级权限':'授予高级权限';b.onclick=()=>change(b,'role',{name:u.name,advanced:!u.advanced},'确认对 '+u.name+' '+b.textContent+'？');row.append(b)}$('people').append(row);
  }
- $('panel').hidden=false;
+ $('panel').hidden=false; $('filter').oninput();
+ if(!$('notice').dataset.started){$('notice').dataset.started='1';readNotice();}
 }
 async function change(btn,route,json,msg){if(!confirm(msg))return;btn.disabled=true;let saved=false;try{await MB.api('/admin/'+route,{method:'POST',json});saved=true;await load();$('info').textContent='设置已保存并刷新。'}catch(e){$('info').textContent=(saved?'已提交，刷新失败：':'操作未确认，请刷新核对：')+e.message}finally{btn.disabled=false}}
 $('save').onclick=()=>change($('save'),'features',{registration:$('registration').checked,media:$('media').checked},'确认更新全站注册和媒体设置？');
 window.addEventListener('storage',e=>{if(!e.key||e.key==='mb_token')location.reload()});
+$('filter').oninput=()=>{for(const row of $('people').children)row.hidden=!row.dataset.name.includes($('filter').value.trim().toLowerCase())};
+const sheet=$('sheet'), kinds=['space','image','chat'];let current,seq=0,busy=false,noticeVersion;
+$('close').onclick=()=>sheet.close();sheet.oncancel=e=>{if(busy)e.preventDefault()};sheet.onclose=()=>{seq++;current=null;$('files').replaceChildren();$('stats').replaceChildren()};
+const bytes=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(2)+' MiB';
+const post=(route,json)=>MB.api(route,{method:'POST',json});
+async function inspect(u){
+ const run=++seq;current=u;$('who').textContent=u.name+' · 成员管理';$('msg').textContent='正在读取用量…';$('details').hidden=true;$('files').parentNode.open=false;
+ if(!sheet.open)sheet.showModal();sheet.scrollTop=0;
+ try{
+ const d=await MB.api('/admin/member?name='+encodeURIComponent(u.name),{cache:'no-store'});if(run!==seq)return;
+ $('stats').replaceChildren();
+ for(const [key,value] of [['登记姓名',d.realName||'未填写'],['最近活跃',d.active?.at?new Date(d.active.at).toLocaleString():'暂无记录'],['累计活跃',d.active?Math.floor(d.active.ms/60000)+' 分 '+Math.floor(d.active.ms/1000%60)+' 秒':'暂无记录'],['个人空间',bytes(d.used)+' / '+(d.policy.space??d.defaults.space)+' MiB'],['今日对话',d.chat+' / '+(d.policy.chat??'不限')],['今日生图',d.image+' / '+(d.policy.image??d.defaults.image)]]){
+ const el=document.createElement('div'),label=document.createElement('small');label.textContent=key;el.append(label,String(value));$('stats').append(el)}
+ for(const k of kinds){$(k).value=d.policy[k]??'';$(k).placeholder='默认 '+(d.defaults[k]??'不限')}
+ $('totalFiles').textContent='个人目录 · '+d.files.length+' 个文件（路径与大小）';$('files').replaceChildren();
+ for(const f of d.files){const p=document.createElement('p');p.textContent=f.path+' · '+bytes(f.size);$('files').append(p)}
+ $('ban').hidden=u.owner;$('ban').textContent=u.disabled?'解封账号':'封禁账号';$('del').hidden=u.owner||u.name==='admin'||!u.disabled;
+ $('details').hidden=false;$('msg').textContent='';$('meter').textContent='读取历史 AI 用量…';
+ try{const r=await fetch('/api/chat?stats=1&scope=all&days=30',{cache:'no-store',headers:{Authorization:'Bearer '+MB.token()}});if(!r.ok)throw Error();const data=await r.json();if(run!==seq)return;const m=data.byUser.find(x=>x.name===u.name);$('meter').textContent=m?`历史 AI · ${m.calls} 次调用 / ${m.tokens.toLocaleString()} tokens / ¥${m.cny.toFixed(4)} / 失败 ${m.failed} 次`:'历史汇总暂无该账号记录'}catch{if(run===seq)$('meter').textContent='AI 历史统计暂时不可用'}
+ }catch(e){if(run===seq)$('msg').textContent=e.message}
+}
+async function act(action){
+ if(busy||!current)return;const u=current,name=u.name,body={name,action};
+ if(action==='limits'){for(const k of kinds)body[k]=$(k).value===''?null:Number($(k).value);if(!confirm('保存 '+name+' 的配额？修改立即生效，不重置已用次数。'))return}
+ else if(action==='delete'){if(prompt(`将永久删除 ${name} 的账号和个人目录，无法撤销。请确认已备份，输入完整账号：`)!==name || !confirm('最后确认：永久删除 '+name+' 及其个人文件？'))return;body.confirm=name}
+ else{if(!confirm((action==='ban'?'封禁并退出所有小站登录：':'恢复登录权限：')+name+'？'))return;body.confirm=name}
+ busy=true;$('close').disabled=true;$('msg').textContent='正在提交…';let saved=false;
+ try{await post(action==='delete'?'/admin/delete-user':'/admin/member',body);saved=true;if(action==='limits'){await inspect(u);if(!$('details').hidden)$('msg').textContent='配额已保存并重新读取。'}else{await load();sheet.close();$('info').textContent=name+' · 操作已完成'}}catch(e){$('msg').textContent=(saved?'已提交，刷新失败：':'操作未确认，请重新核对：')+e.message}finally{busy=false;$('close').disabled=false}
+}
+$('quotas').onsubmit=e=>{e.preventDefault();act('limits')};$('ban').onclick=()=>act(current.disabled?'unban':'ban');$('del').onclick=()=>act('delete');
+async function readNotice(){try{const data=await MB.api('/announcement',{cache:'no-store'});noticeVersion=data.version;$('notice').value=data.text;$('notice').disabled=$('publish').disabled=false}catch{$('noticeState').textContent='公告读取失败，请刷新页面'}}
+$('publish').onclick=async()=>{
+ const text=$('notice').value;if(new Blob([text]).size>16384){$('noticeState').textContent='公告超过 16 KiB';return}
+ if(!confirm(text?'确认发布到记忆宝？':'确认清空公告？'))return;
+ const lock={path:'/users/admin/announcement.md',key:crypto.randomUUID().replaceAll('-','')};let locked=false;$('publish').disabled=$('notice').disabled=true;
+ try{const r=await post('/edit',lock);if(r.error)throw Error(r.error);locked=true;
+ if((await MB.api('/announcement',{cache:'no-store'})).version!==noticeVersion)throw Error('公告已被修改，请复制草稿后刷新');
+ await MB.api('/admin/announcement',{method:'PUT',headers:{'x-edit-key':lock.key,'Content-Type':'text/plain;charset=utf-8'},body:text});
+ const result=await MB.api('/announcement',{cache:'no-store'});if(result.text!==text)throw Error('发布结果未确认，请刷新核对');noticeVersion=result.version;$('noticeState').textContent='公告已发布并核对';
+ }catch(e){$('noticeState').textContent=e.message}finally{if(locked)await post('/edit',{...lock,release:true}).catch(()=>{});$('publish').disabled=$('notice').disabled=false}
+};
 load().catch(e=>{$('state').textContent='无法读取站长中心：'+e.message+'。请刷新重试。'});
 </script></html>

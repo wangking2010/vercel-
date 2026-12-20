@@ -8,6 +8,8 @@ import { json, fail, readBody, readJSON, pipeUpstream, sha256, BODY_LIMIT, SUPAB
 import { select, insert, update, remove, count, storageGet, storageHead, storageSignedUpload, storagePut, storageDelete } from "../lib/supa.js";
 import { ACTION, pathValid, pathWithin, pathAllowed, fileAllowed, parseRange, mime, nameOf, parentOf, joinPath, lowerPath } from "../lib/policy.js";
 import * as auth from "../lib/auth.js";
+import * as member from '../lib/member.js';
+const personalSpace = async name => ((await member.limits(name)).space ?? member.defaults.space)*1048576;
 import * as acl from "../lib/acl.js";
 import * as files from "../lib/files.js";
 import * as chat from "../lib/chat.js";
@@ -541,7 +543,7 @@ function videoBlocked(id, path) {
 
 /** 某个目录子树已用的字节数 */
 async function treeUsed(prefix) {
-  const rows = await select("mb_files", "select=path,size&is_dir=eq.false&limit=10000");
+  const rows = await member.fileRows();
   return (rows || []).reduce(
     (sum, row) => (row.path === prefix || row.path.startsWith(prefix + "/") ? sum + Number(row.size || 0) : sum),
     0
@@ -558,9 +560,9 @@ async function quotaCheck(path, incoming, replacedSize = 0) {
   if (effective <= 0) return {};
   const owner = /^\/users\/([^/]+)/.exec(path);
   if (owner) {
-    const used = await treeUsed(`/users/${owner[1]}`);
-    if (used + effective > USER_QUOTA) {
-      return { error: `个人空间已满：已用 ${fmtGB(used)} / 上限 ${fmtGB(USER_QUOTA)}，请先清理一些文件`, status: 413 };
+    const [used,limit] = await Promise.all([treeUsed(`/users/${owner[1]}`),personalSpace(owner[1])]);
+    if (used + effective > limit) {
+      return { error: `个人空间已满：已用 ${fmtGB(used)} / 上限 ${limit/1048576} MiB，请先清理一些文件`, status: 413 };
     }
     return {};
   }
@@ -812,7 +814,7 @@ async function handleGet(req, res, url, route) {
     });
     try {
       const rows = await Promise.race([
-        select("mb_files", "select=path,size&is_dir=eq.false&limit=10000"),
+        member.fileRows(),
         new Promise((_, reject) => setTimeout(() => reject(new Error("usage query timeout")), 8000))
       ]);
       let mine = 0, shared = 0;
@@ -829,7 +831,7 @@ async function handleGet(req, res, url, route) {
       const groups = [...groupMap.entries()].sort((a, b) => b[1] - a[1])
         .map(([path, bytes]) => ({ path, bytes }));
       return json(res, {
-        user: { used: mine, quota: USER_QUOTA },
+        user: { used: mine, quota: await personalSpace(id.name) },
         shared: { used: shared, quota: SHARED_QUOTA },
         groups
       });
@@ -941,6 +943,14 @@ async function handleGet(req, res, url, route) {
 
   if (!id || !id.admin) return fail(res, 403, "需要管理员权限");
 
+  if (route === '/api/admin/member') {
+    if (!id.owner) return fail(res,403,'仅站长可查看成员详情');
+    res.setHeader('Cache-Control','private, no-store');
+    const target=await auth.getUser(query('name'));
+    if (!target) return fail(res,404,'账号不存在');
+    await logs.log('member-view',`${id.name} → ${target.name}`);
+    return json(res,await member.detail(target));
+  }
   if (route === "/api/admin/owner") {
     if (!id.owner) return fail(res, 403, "仅站长可访问");
     res.setHeader("Cache-Control", "private, no-store");
@@ -1156,6 +1166,29 @@ async function handlePost(req, res, url, route) {
     return fail(res, 403, "只有管理员可以修改友情链接");
   }
 
+  if (route === '/api/presence') {
+    if (!id) return fail(res,401,'请先登录');
+    await member.heartbeat(id); return json(res,{});
+  }
+  if (route === '/api/admin/member') {
+    if (!id?.owner) return fail(res,403,'仅站长可管理成员');
+    const name=text(input,'name'), action=text(input,'action');
+    const target=await auth.getUser(name);
+    if (!target || target.name!==name) return fail(res,404,'账号不存在');
+    if (action==='limits') {
+      const {space,image,chat}=input, policy={space,image,chat};
+      if (!member.validPolicy(policy)) return fail(res,400,'限额需为 0 至 1000000 的整数或留空');
+      await setMeta(member.policyKey(name),policy);
+    } else if (['ban','unban'].includes(action)) {
+      if (name===id.name || name==='qwwq' || input.confirm!==name) return fail(res,403,'不能操作站长或确认账号不符');
+      const filter=`name=eq.${encodeURIComponent(name)}`;
+      if (action==='ban') await update('mb_users',filter,{disabled:true},{prefer:'return=minimal'});
+      await Promise.all([remove('mb_sessions',filter),remove('mb_grants',`profile=eq.${encodeURIComponent(target.profile)}`)]);
+      if (action==='unban') await update('mb_users',filter,{disabled:false},{prefer:'return=minimal'});
+    } else return fail(res,400,'未知操作');
+    await logs.log('member-'+action,`${id.name} → ${name}`);
+    return json(res,{ok:true});
+  }
   if (route === "/api/register") {
     if (!(await flags()).registration) return fail(res, 403, "管理员已关闭开放注册");
     const result = await auth.register(text(input, "name"), text(input, "password"), {
@@ -1279,6 +1312,11 @@ async function handlePost(req, res, url, route) {
       await logs.log("delete", `${path} ${id.name}`);
       return json(res, {});
     }
+    const zone = value => /^\/users\/[^/]+|^\/shared(?=\/|$)/.exec(value)?.[0];
+    if (zone(to) && zone(path)!==zone(to)) {
+      const over=await quotaCheck(to,await treeUsed(path));
+      if(over.error) return fail(res,over.status,over.error);
+    }
     const result = await files.moveTree(path, to);
     if (result.error) return fail(res, 409, result.error);
     await acl.accessRelocate(path, to);
@@ -1382,11 +1420,16 @@ async function handlePost(req, res, url, route) {
   if (route === "/api/admin/delete-user") {
     const name = text(input, "name");
     if (!name || name === "admin" || name === "qwwq" || name === id.name) return fail(res, 403, "不能删除站长、内置账号或自己");
+    if (!id.owner || input.confirm!==name || !/^[a-z0-9_-]{3,24}$/.test(name)) return fail(res,403,'请由站长输入账号确认删除');
+    const target=await auth.getUser(name);
+    if (!target?.disabled || target.name!==name) return fail(res,409,'请先封禁该账号');
     const removed = await files.removeTree(`/users/${name}`);
+    if ((!removed.error || removed.error==='路径不存在') && (await member.fileRows()).some(f=>f.path.startsWith(`/users/${name}/`))) return fail(res,409,'个人目录尚有文件，账号保留封禁，请核查');
     if (removed.error && removed.error !== "路径不存在") return fail(res, 409, removed.error);
     await acl.accessRelocate(`/users/${name}`, null);
     await remove("mb_sessions", `name=eq.${encodeURIComponent(name)}`);
-    await remove("mb_acl", `owner=like.${encodeURIComponent(name)}-%`);
+    await remove('mb_acl',`owner=eq.${encodeURIComponent(target.profile)}`);
+    await remove('mb_meta',`k=eq.${encodeURIComponent(member.policyKey(name))}`);
     await remove("mb_users", `name=eq.${encodeURIComponent(name)}`);
     await logs.log("delete-user", id.name);
     return json(res, {});
@@ -1470,6 +1513,8 @@ async function transfer(id, input) {
     }
   }
 
+  const over = await quotaCheck(target,await treeUsed(source),Number((await files.statRow(target))?.size||0));
+  if (over.error) return over;
   const result = conflict === "overwrite" ? await files.copyTree(source, target, { overwrite: true }) : await files.copyFile(source, target);
   if (result.error) return { error: result.error === "目标已存在" ? "目标已存在" : "复制未完成；未覆盖目标原文件，请重试" };
   if (conflict !== "overwrite") await acl.accessClaim(id, target);

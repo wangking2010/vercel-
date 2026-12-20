@@ -24,7 +24,7 @@ async function fixture(overrides = {}, audit = [], upstream, timers = setTimeout
       // 记忆宝登录态校验走 Supabase REST，这里固定成“已登录 tester”
       if (href.includes("/rest/v1/mb_sessions")) return new Response(JSON.stringify([{ token: SESSION, name: "tester" }]));
       if (href.includes("/rest/v1/mb_users")) return new Response(JSON.stringify([{ name: "tester", profile: "tester-1", admin: false, advanced: false, disabled: false }]));
-      if (href.includes('/rest/v1/mb_meta') && options.method === 'POST') audit.push(JSON.parse(options.body));
+      if (href.includes('/rest/v1/mb_meta') && options.method === 'POST' && JSON.parse(options.body).k.startsWith('chatmeter:')) audit.push(JSON.parse(options.body));
       if (href.includes("/rest/v1/")) return new Response("[]");
       if (upstream) return upstream(options.body ? JSON.parse(options.body) : null, options, href);
       calls.push({ url, options });
