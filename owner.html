@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>站长中心 · QWWQ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#203b37;font:16px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:5vh 5vw}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{letter-spacing:.12em;font-size:13px}h1{font-size:clamp(32px,6vw,50px);margin:32px 0 0}h2{font-size:19px;margin:0 0 12px}a{color:#176958;text-decoration:none}section,nav a{background:white;border:1px solid #dae5df;border-radius:16px;padding:22px}section{margin:18px 0}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}nav a{font-weight:650}nav a:hover{border-color:#176958}small{display:block;color:#607570;font-weight:400}button{background:#176958;color:white;border:0;border-radius:10px;padding:10px 18px;font:inherit;cursor:pointer}button:disabled{opacity:.6}input{accent-color:#176958;width:17px;height:17px;vertical-align:middle}.row{padding:10px 0}.person{border-top:1px solid #edf1ef}.person span{margin-right:auto}#state{white-space:pre-wrap;overflow-wrap:anywhere}#info{position:sticky;bottom:10px;background:#203b37;color:white;border-radius:12px;padding:12px}#info:empty{display:none}
+</style><main><header><b>QWWQ / SITE</b><a href="home.html">返回小站 ↗</a></header><h1>站长中心</h1><p id="state" role="status">正在核对站长身份…</p>
+<div id="panel" hidden><nav><a href="home.html">首页与留言 ↗<small>编辑首页、管理留言</small></a><a href="memory/">记忆宝 ↗<small>文件、公告与维护后台</small></a><a href="usage.html">用量与计价 ↗<small>全站用量、模型价格</small></a><a href="ai.html">AI 对话 ↗<small>管理共享模型</small></a><a href="image.html">图片工作室 ↗<small>管理生图配置</small></a><a href="users.html">用户目录 ↗<small>查看公开资料</small></a></nav>
+<section><h2>站点功能</h2><div class="row"><label><input id="registration" type="checkbox"> 开放注册</label><label><input id="media" type="checkbox"> 启用媒体功能</label><button id="save">保存设置</button></div></section>
+<section><h2 id="count">成员权限</h2><div id="people"></div></section></div><p id="info" role="status"></p></main>
+<script src="assets/mb-auth.js"></script><script>
+const $=id=>document.getElementById(id);
+async function load(){
+ const s=await MB.requireAuth();if(!s)return;
+ if(!s.owner){$('state').textContent='仅限已获服务端授权的站长账号访问。';return;}
+ const data=await MB.api('/admin/owner',{cache:'no-store'});
+ $('state').textContent=s.user+' · 站长身份已验证';
+ for(const key of ['registration','media'])$(key).checked=data[key];
+ $('count').textContent='成员权限 · '+data.users.length;
+ $('people').replaceChildren();
+ for(const u of data.users){
+  const row=document.createElement('div');row.className='row person';const n=document.createElement('b'),r=document.createElement('span');n.textContent=u.name;r.textContent=u.disabled?'已停用':u.owner?'站长':u.admin?'管理员':u.advanced?'高级用户':'普通用户';row.append(n,r);
+  if(!u.disabled&&!u.admin&&u.name!=='qwwq'){const b=document.createElement('button');b.textContent=u.advanced?'取消高级权限':'授予高级权限';b.onclick=()=>change(b,'role',{name:u.name,advanced:!u.advanced},'确认对 '+u.name+' '+b.textContent+'？');row.append(b)}$('people').append(row);
+ }
+ $('panel').hidden=false;
+}
+async function change(btn,route,json,msg){if(!confirm(msg))return;btn.disabled=true;let saved=false;try{await MB.api('/admin/'+route,{method:'POST',json});saved=true;await load();$('info').textContent='设置已保存并刷新。'}catch(e){$('info').textContent=(saved?'已提交，刷新失败：':'操作未确认，请刷新核对：')+e.message}finally{btn.disabled=false}}
+$('save').onclick=()=>change($('save'),'features',{registration:$('registration').checked,media:$('media').checked},'确认更新全站注册和媒体设置？');
+window.addEventListener('storage',e=>{if(!e.key||e.key==='mb_token')location.reload()});
+load().catch(e=>{$('state').textContent='无法读取站长中心：'+e.message+'。请刷新重试。'});
+</script></html>

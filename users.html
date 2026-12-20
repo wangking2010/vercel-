@@ -102,10 +102,10 @@ Promise.all([MB.requireAuth(), MB.api("/avatars").catch(() => ({ avatars: {} }))
     const name = document.createElement("div");
     name.className = "u-name";
     name.textContent = user.name;
-    if (user.name === "admin") {
+    if (user.admin) {
       const tag = document.createElement("span");
       tag.className = "u-tag admin";
-      tag.textContent = "管理员";
+      tag.textContent = user.owner ? "站长" : "管理员";
       name.appendChild(tag);
     }
     const genderTag = document.createElement("span");

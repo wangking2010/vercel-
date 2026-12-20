@@ -33,6 +33,7 @@ const problem = (status, message) => Object.assign(new Error(message), { status,
    后者是为了在数据库里懒得改、或不知道谁是 admin 时也能管密钥。 */
 function isAdmin(user) {
   if (user && user.admin) return true;
+  if (user?.name === 'admin') return false;
   const list = (process.env.ADMIN_USERS || '').split(',').map(x => x.trim()).filter(Boolean);
   return !!user && list.includes(user.name);
 }

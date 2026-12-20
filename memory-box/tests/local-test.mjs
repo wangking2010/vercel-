@@ -299,6 +299,26 @@ response = await call("GET", "/api/admin/status", { headers: adminAuth });
 check("管理员状态含用户与存储", response.payload().users.length === 2 && response.payload().storage.total > 0, response.payload());
 response = await call("GET", "/api/admin/status", { headers: auth });
 check("普通账号进不了后台", response.statusCode === 403);
+for (const headers of [auth, adminAuth]) {
+  response = await call("GET", "/api/admin/owner", { headers });
+  check("非站长不能读取站长中心", response.statusCode === 403);
+}
+const member = db.mb_users.find(u => u.name === "aaa");
+const previousAdmin = member.admin;
+const sessionRow = db.mb_sessions.find(s => s.name === member.name);
+const originalName = member.name;
+member.name = sessionRow.name = "qwwq";
+member.admin = false;
+response = await call("GET", "/api/admin/owner", { headers: auth });
+check("同名没有数据库授权不能成为站长", response.statusCode === 403);
+member.admin = true;
+response = await call("GET", "/api/admin/owner", { headers: auth });
+check("绑定后站长拥有管理和高级权限", response.statusCode === 200 && response.payload().users.some(u => u.owner && u.admin && u.advanced && !u.profile));
+check("旧管理员的列表角色同步降为普通用户", response.payload().users.some(u => u.name === 'admin' && !u.admin && !u.advanced));
+response = await call('GET', '/api/admin/status', {headers:adminAuth});
+check('旧管理员的现有登录也不再有后台权限', response.statusCode === 403);
+member.name = sessionRow.name = originalName;
+member.admin = previousAdmin;
 response = await call("GET", "/api/admin/usage", { headers: adminAuth });
 check("用量按目录汇总", Array.isArray(response.payload().groups), response.payload());
 response = await call("GET", "/api/admin/logs", { headers: adminAuth });

@@ -13,7 +13,7 @@ import { randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypt
 import { insert, update, remove, select, count } from "./supa.js";
 import { SERVICE_KEY } from "./http.js";
 import { sendMail, smtpConfig } from "./mail.js";
-import { hashPassword } from "./auth.js";
+import { hashPassword, effectiveRoles } from "./auth.js";
 
 const hex = bytes => randomBytes(bytes).toString("hex");
 const sha256 = value => createHash("sha256").update(String(value)).digest("hex");
@@ -39,7 +39,7 @@ async function issueSession(user, ip, device) {
     ip: String(ip || "").slice(0, 60),
     device: String(device || "外部登录").slice(0, 64)
   });
-  return { token, name: user.name, admin: !!user.admin };
+  return { token, name: user.name, ...await effectiveRoles(user) };
 }
 
 /* ---------------- 邮箱验证码 ---------------- */

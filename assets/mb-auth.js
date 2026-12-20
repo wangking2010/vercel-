@@ -63,6 +63,9 @@
     pending = true;
     const request = identity(key).then(data => {
       if (token() !== key || sessionPromise !== request) throw new Error("账号已切换");
+      try {
+        if (data.user) localStorage.setItem("mb_user", JSON.stringify({ name: data.user, admin: data.admin === true, owner: data.owner === true }));
+      } catch (_) { /* Cache is optional; server identity remains authoritative. */ }
       return data;
     }).catch(error => {
       if (sessionPromise === request) sessionPromise = null;
@@ -74,7 +77,7 @@
 
   function saveLogin(data) {
     localStorage.setItem("mb_token", data.token);
-    localStorage.setItem("mb_user", JSON.stringify({ name: data.name, admin: !!data.admin }));
+    localStorage.setItem("mb_user", JSON.stringify({ name: data.name, admin: !!data.admin, owner: data.owner === true }));
   }
 
   function logout() {

@@ -20,6 +20,22 @@ export function hashPassword(password, salt) {
   return pbkdf2Sync(String(password), salt, ITERATIONS, 32, "sha256").toString("hex");
 }
 
+// Site ownership requires the existing server-side admin grant, not just a name.
+export function accountRoles(row, ownerReady = false) {
+  if (row.name === 'admin' && ownerReady) return { admin: false, advanced: false, owner: false };
+  const admin = !row.disabled && row.admin === true;
+  const owner = admin && row.name === "qwwq";
+  return { admin, owner, advanced: !row.disabled && (owner || row.advanced === true) };
+}
+
+async function ownerReady() {
+  const rows = await select('mb_users', 'name=eq.qwwq&select=name,admin,disabled');
+  return rows?.[0]?.admin === true;
+}
+export async function effectiveRoles(row) {
+  return accountRoles(row, row.name === 'admin' && await ownerReady());
+}
+
 export async function getUser(name) {
   if (!name) return null;
   const rows = await select("mb_users", `name=eq.${encodeURIComponent(name)}&select=*`);
@@ -91,7 +107,7 @@ export async function login(name, password, ip, device) {
     ip: String(ip || "").slice(0, 60),
     device: String(device || "").slice(0, 64)
   });
-  return { token, name: user.name, admin: !!user.admin };
+  return { token, name: user.name, ...await effectiveRoles(user) };
 }
 
 export async function logout(token) {
@@ -111,8 +127,7 @@ export async function identity(req) {
   return {
     name: user.name,
     profile: user.profile,
-    admin: !!user.admin,
-    advanced: !!user.advanced,
+    ...await effectiveRoles(user),
     realName: user.real_name || "",
     gender: user.gender || "",
     bio: user.bio || "",
@@ -124,12 +139,14 @@ export async function identity(req) {
 export async function listPublic() {
   const rows = await select(
     "mb_users",
-    "select=name,gender,bio,disabled,created_at&order=created_at.asc&limit=200"
+    "select=name,profile,admin,gender,bio,disabled,created_at&order=created_at.asc&limit=200"
   );
+  const ready = await ownerReady();
   return (rows || [])
     .filter(row => !row.disabled)
     .map(row => ({
       name: row.name,
+      admin: accountRoles(row, ready).admin, owner: accountRoles(row, ready).owner,
       gender: row.gender || "保密",
       bio: row.bio || "",
       joined: row.created_at
@@ -154,12 +171,12 @@ export async function setAdvanced(name, advanced) {
 
 export async function listUsers() {
   const rows = await select("mb_users", "select=name,profile,admin,advanced,disabled&order=name.asc");
+  const ready = await ownerReady();
   return (rows || []).map(row => ({
     name: row.name,
     disabled: !!row.disabled,
-    advanced: !!row.advanced,
     profile: row.profile,
-    admin: !!row.admin
+    ...accountRoles(row, ready)
   }));
 }
 
@@ -188,5 +205,12 @@ export async function resolveGrant(token) {
   const row = rows?.[0];
   if (!row) return null;
   if (new Date(row.until).getTime() < Date.now()) return null;
+  if (row.admin || row.advanced) {
+    if (!row.profile) return null;
+    const users = await select('mb_users', `profile=eq.${encodeURIComponent(row.profile)}&select=name,admin,advanced,disabled`);
+    if (!users?.[0] || users[0].disabled) return null;
+    const roles = await effectiveRoles(users[0]);
+    if ((row.admin && !roles.admin) || (row.advanced && !roles.advanced)) return null;
+  }
   return row;
 }

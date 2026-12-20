@@ -69,6 +69,7 @@
 <script src="assets/theme.js"></script>
 <script src="assets/nav.js"></script>
 <script src="assets/usage.js"></script>
-<script>UsageCenter.init();</script>
+<script src="assets/mb-auth.js"></script>
+<script>MB.requireAuth().then(s => { if (!s) return; if (!s.owner) document.querySelector('#uc-scope option[value=all]').remove(); UsageCenter.init(); });</script>
 </body>
 </html>

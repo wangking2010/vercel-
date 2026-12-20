@@ -775,14 +775,14 @@ async function handleGet(req, res, url, route) {
     // Page guards need identity, not dashboard counters or storage scans.
     if (query("view") === "identity") return json(res, {
       user: id ? id.name : "", profile: id ? id.profile : "",
-      admin: !!id?.admin, advanced: !!id?.advanced,
+      owner: !!id?.owner, admin: !!id?.admin, advanced: !!id?.advanced,
       realName: id ? id.realName : "", gender: id ? id.gender : ""
     });
     const [settings, network, storage] = await Promise.all([flags(), networkStatus(), storageSummary(false)]);
     return json(res, {
       user: id ? id.name : "",
       profile: id ? id.profile : "",
-      admin: !!id?.admin,
+      owner: !!id?.owner, admin: !!id?.admin,
       advanced: !!id?.advanced,
       realName: id ? id.realName : "",
       gender: id ? id.gender : "",
@@ -941,6 +941,13 @@ async function handleGet(req, res, url, route) {
 
   if (!id || !id.admin) return fail(res, 403, "需要管理员权限");
 
+  if (route === "/api/admin/owner") {
+    if (!id.owner) return fail(res, 403, "仅站长可访问");
+    res.setHeader("Cache-Control", "private, no-store");
+    const [users, settings] = await Promise.all([auth.listUsers(), flags()]);
+    return json(res, { media: settings.media, registration: settings.registration,
+      users: users.map(({name, owner, admin, advanced, disabled}) => ({name, owner, admin, advanced, disabled})) });
+  }
   if (route === "/api/admin/status") {
     const { media, registration } = await flags();
     return json(res, {
@@ -1208,6 +1215,7 @@ async function handlePost(req, res, url, route) {
   if (route === "/api/password") {
     if (!id) return fail(res, 401, "请先登录");
     const target = id.admin && text(input, "name") ? text(input, "name") : id.name;
+    if (target === "qwwq" && id.name !== target) return fail(res, 403, "站长密码仅限本人修改");
     if (!(await auth.setPassword(target, text(input, "password")))) {
       return fail(res, 400, "修改失败，密码至少 6 个字符");
     }
@@ -1363,6 +1371,7 @@ async function handlePost(req, res, url, route) {
     return json(res, {});
   }
   if (route === "/api/admin/role") {
+    if (text(input, "name") === "qwwq") return fail(res, 403, "不可修改站长角色");
     await auth.setAdvanced(text(input, "name"), flag(input, "advanced"));
     return json(res, {});
   }
@@ -1372,7 +1381,7 @@ async function handlePost(req, res, url, route) {
   }
   if (route === "/api/admin/delete-user") {
     const name = text(input, "name");
-    if (!name || name === "admin") return fail(res, 403, "不能删除内置管理员");
+    if (!name || name === "admin" || name === "qwwq" || name === id.name) return fail(res, 403, "不能删除站长、内置账号或自己");
     const removed = await files.removeTree(`/users/${name}`);
     if (removed.error && removed.error !== "路径不存在") return fail(res, 409, removed.error);
     await acl.accessRelocate(`/users/${name}`, null);

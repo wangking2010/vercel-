@@ -3,7 +3,7 @@
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
   var token = function () { try { return localStorage.getItem("mb_token") || ""; } catch (e) { return ""; } };
-  var isAdmin = function () { try { return JSON.parse(localStorage.getItem("mb_user") || "{}").admin === true; } catch (e) { return false; } };
+  var isAdmin = function () { return window.MB_USER?.owner === true; };
   var auth = function () { return { Authorization: "Bearer " + token(), "Content-Type": "application/json" }; };
   var money = function (v) { return "¥" + (Number(v) || 0).toFixed(6); };
   var num = function (v) { return (Number(v) || 0).toLocaleString("zh-CN"); };

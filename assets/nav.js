@@ -92,6 +92,15 @@
       fragment.appendChild(a);
     }
     menu.replaceChildren(fragment);
+    function syncOwner(s) {
+      menu.querySelector('[data-owner-link]')?.remove();
+      if (!s?.owner) return;
+      const entry = document.createElement('a');
+      entry.href = '/owner.html'; entry.textContent = '站长中心';
+      entry.dataset.ownerLink = '1'; menu.prepend(entry);
+    }
+    syncOwner(window.MB_USER || window.MB?.cachedUser?.());
+    document.addEventListener('mb-session', e => syncOwner(e.detail));
   }
 
   if (document.readyState === "loading") {
